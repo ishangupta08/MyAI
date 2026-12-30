@@ -97,3 +97,7 @@ powershell -ExecutionPolicy Bypass -File package/build.ps1
 ## Thanks
 
 [llama.cpp](https://github.com/ggml-org/llama.cpp) runs the models, and they come from [Hugging Face](https://huggingface.co). The graphics card speeds and benchmarks are from [What Models?](https://whatmodelscanirun.com), under the MIT licence in [data/NOTICE.md](data/NOTICE.md). Searching old chats follows an idea from [MemPalace](https://github.com/MemPalace/mempalace).
+
+## Licence
+
+MyAI is under the [MIT licence](LICENSE): you may use, change and share it, as long as you keep the licence notice. The AI models have licences of their own, which MyAI shows before you download one.
