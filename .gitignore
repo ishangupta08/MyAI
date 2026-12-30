@@ -1,0 +1,16 @@
+target/
+catalogue.json
+profile.json
+engine/
+models/
+speeds.json
+engine.log
+settings.json
+chats/
+skills/
+dist/
+engine-*.log
+speech.log
+memory.json
+package/files/
+package/inno/

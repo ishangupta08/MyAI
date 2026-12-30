@@ -1,0 +1,13 @@
+<!doctype html>
+<!-- What a tablet sees until it has given the code shown on the computer. See src/tablet.rs. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<title>MyAI</title><style>
+:root{color-scheme:light dark}*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:light-dark(#f7f8f6,#121514);color:light-dark(#1e2220,#e6e9e6);font:400 1rem/1.75 "IBM Plex Sans",system-ui,sans-serif}
+form{display:grid;gap:16px;width:min(400px,100%)}h1{margin:0;font-size:1.875rem;line-height:2.375rem;font-weight:500}p{margin:0;color:light-dark(#4f5752,#a3aca6)}
+label{display:grid;gap:8px;font-size:.875rem;font-weight:500}input{height:56px;padding:0 16px;border:1px solid light-dark(#1e222099,#e6e9e699);border-radius:8px;background:light-dark(#fbfcfa,#262c29);color:inherit;font:500 1.5rem/2rem "IBM Plex Sans",system-ui,sans-serif;letter-spacing:.25em}
+button{min-height:48px;border:0;border-radius:4px;background:light-dark(#4a6655,#a8c3b1);color:light-dark(#fff,#121514);font:500 1rem/1.5rem "IBM Plex Sans",system-ui,sans-serif}:focus-visible{outline:2px solid light-dark(#4a6655,#a8c3b1);outline-offset:2px}
+#bad{color:light-dark(#b42318,#ff8a80)}#bad:empty{display:none}</style></head><body>
+<form id="f"><h1>Connect to MyAI</h1><p>On the computer, open Settings in MyAI and look under “Use on a tablet”.</p>
+<label>6-digit code <input id="c" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label><p id="bad" role="alert"></p><button>Connect</button></form>
+<script>const $=i=>document.getElementById(i);$('f').onsubmit=async e=>{e.preventDefault();$('bad').textContent='';try{const r=await fetch('/api/pair',{method:'POST',body:JSON.stringify({code:$('c').value})}),v=await r.json();if(r.ok)location.reload();else{$('bad').textContent=v.error;$('c').select()}}catch{$('bad').textContent='The computer did not answer. Is MyAI still open there?'}}</script></body></html>
