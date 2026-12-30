@@ -306,7 +306,7 @@ let room=null
 // together.
 function drawMenu(){const box=$('menu'),disk=usable(),wait=!!S.job
 const item=(name,info,on,go)=>{const b=el('button',name);b.type='button';b.append(...info.filter(Boolean).map(t=>el('small',t)));b.setAttribute('aria-pressed',on);b.disabled=wait;b.onclick=()=>{box.hidePopover();go()};return b}
-const pick=m=>()=>{setSmart(false);same(m,S.running)?status():use(m)}
+const pick=m=>()=>{if(same(m,S.running)){setSmart(false);status()}else use({...m,chosen:true})}
 box.replaceChildren(item('Smart',[!disk.length?'Download a model first':loaded().length>1?'Picks the best loaded model for each message':'Picks a downloaded model for each message'],smart,()=>{setSmart(true);status()}))
 if(!disk.length){box.firstChild.disabled=true;const a=el('a','Find a model to download');a.href='#models';a.onclick=()=>box.hidePopover();box.append(a);return}
 for(const m of disk){const l=loaded().find(x=>same(x,m)),x=room?.models.find(x=>same(x,m)),row=el('div',null,'pick')
@@ -335,6 +335,8 @@ addEventListener('resize',menuAt);visualViewport?.addEventListener('resize',()=>
 async function use(m,agreed=0,images=false,folder){problem='';own={id:m.id,quant:m.quant}
 try{const v=await api('start',{id:m.id,quant:m.quant,agreed,images,folder,smart:waiting})
 if(v.ask){ask(m,v.ask,images);return}
+// A model chosen by hand switches Smart off, but not before it starts: "Not now" changes nothing.
+if(m.chosen)setSmart(false)
 $('ask').close();location.hash='chat'}catch(e){if($('ask').open){$('askbad').textContent=e.message;return}problem=e.message}
 await poll();if(problem)scrollTo(0,0)}
 // The window that asks before a download. `go` runs if the user agrees.
@@ -374,7 +376,7 @@ ask(m,v.ask,false,async(need,folder)=>{try{await go(need,folder);d.removeEventLi
 await poll();while(S.job)await new Promise(r=>setTimeout(r,300));if(S.error||!loaded().some(l=>same(l,m))){problem||=S.error||'';break}}
 if(problem){status();scrollTo(0,0)}else{setSmart(true);await load();location.hash='chat'}}
 // The button of a model: Select, Chat, or In use.
-function button(m,here,alt=true){const on=same(S.running,m),b=el('button',on?'In use':here?'Chat':'Select','btn'+(alt?' alt':''));b.type='button';b.disabled=on||!!S.job;b.setAttribute('aria-label',b.textContent+' '+short(m.id));b.onclick=()=>{setSmart(false);during(b,'Starting…',()=>use(m))};return b}
+function button(m,here,alt=true){const on=same(S.running,m),b=el('button',on?'In use':here?'Chat':'Select','btn'+(alt?' alt':''));b.type='button';b.disabled=on||!!S.job;b.setAttribute('aria-label',b.textContent+' '+short(m.id));b.onclick=()=>during(b,'Starting…',()=>use({...m,chosen:true}));return b}
 // Shows a button as busy until the work is done.
 async function during(b,text,go){const t=b.textContent;b.disabled=true;b.textContent=text;try{await go()}finally{b.textContent=t;b.disabled=false}}
 
