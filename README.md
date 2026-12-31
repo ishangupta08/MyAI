@@ -52,6 +52,13 @@ Settings also has a dark theme and lets you change where chats and models are ke
 
 Your messages, files and voice are handled on your computer. MyAI goes online to download models from Hugging Face and the program that runs them from GitHub. Nothing you write is sent with those requests.
 
+**Usage statistics are off unless you say yes.** From version 0.2.0, MyAI asks once whether you want to share them. They help us see which computers MyAI runs well on and what needs fixing.
+
+- **Sent if you agree:** MyAI and Windows version, graphics card, memory size, which models you start, whether they worked and how fast they are, which features you use, and whether the engine quit unexpectedly.
+- **Never sent:** your chats, files, folder names, skills, projects or the text of error messages.
+
+They go to [PostHog](https://posthog.com), a statistics service, under a random number that is deleted from your computer when you switch sharing off. As with any website, PostHog's servers see your internet address when they receive something; MyAI asks them not to look up your location. **Settings > Share usage statistics** has the switch and shows exactly what was sent. The code is in [src/usage.rs](src/usage.rs).
+
 Tablet access is off until you turn it on. That connection isn't encrypted, so use it only on Wi-Fi you trust.
 
 Models can be wrong and still sound sure. Check anything important.

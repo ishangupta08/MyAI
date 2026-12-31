@@ -19,6 +19,7 @@ use crate::run::{self, Job, Server};
 use crate::tablet::{self, Door};
 use crate::team;
 use crate::together::{self, Held, Want};
+use crate::usage::{self, Usage};
 use crate::{hw, memory, projects, settings, skills};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -51,6 +52,8 @@ pub struct App {
     pub vision: HashMap<String, u64>,
     /// Brings the window to the front, if there is one.
     pub front: Option<Box<dyn Fn() + Send + Sync>>,
+    /// Statistics, if the user agreed to them.
+    pub usage: Usage,
 }
 
 /// The loaded models, last used first, and the one being fetched or loaded.
@@ -155,6 +158,7 @@ pub fn open(mut app: App) -> Res<Option<Opened>> {
             Err(e) => println!("{e}"),
         }
     }
+    app.usage.opened();
     Ok(Some(Opened { app, url: format!("http://127.0.0.1:{port}") }))
 }
 
@@ -305,7 +309,7 @@ fn send_with(mut s: &TcpStream, status: u16, kind: &str, more: &str, body: &[u8]
 impl App {
     pub fn new(folder: PathBuf, profile: Profile, catalogue: Catalogue, rules: Rules) -> App {
         App {
-            folder, profile, catalogue, rules, engine: None, http: Http::new(), state: Default::default(), speech: Default::default(),
+            usage: Usage::new(&folder, &profile), folder, profile, catalogue, rules, engine: None, http: Http::new(), state: Default::default(), speech: Default::default(),
             door: Default::default(), address: None, vision: Default::default(), front: None,
         }
     }
@@ -420,6 +424,7 @@ impl App {
         match on {
             Some(true) => {
                 self.let_in(port)?;
+                self.usage.feature("tablet");
             }
             Some(false) => {
                 *self.door() = None;
@@ -552,6 +557,12 @@ impl App {
             }
             ("GET", "/api/tablet") => self.tablets(port, None),
             ("POST", "/api/tablet") => self.tablets(port, body["on"].as_bool()),
+            ("GET", "/api/usage") => Ok(self.usage.status()),
+            ("POST", "/api/usage") => {
+                let answer = body["on"].as_bool().map_or(Ok(()), |on| self.usage.agree(on));
+                body["used"].as_array().into_iter().flatten().filter_map(Value::as_str).for_each(|x| self.usage.feature(x));
+                answer.map(|_| self.usage.status())
+            }
             ("GET", "/api/settings") => chats::folder(&self.folder)
                 .map(|c| json!({ "chats": c, "models": settings::model_folders(&self.folder)[0], "speech": run::speech_size(&self.folder) })),
             ("POST", "/api/models/folder") => {
@@ -644,6 +655,7 @@ impl App {
         let before = state.loaded.len();
         state.loaded.retain_mut(|l| l.server.alive());
         if state.loaded.len() < before {
+            self.usage.send("engine stopped", json!({}));
             state.error = Some("The engine stopped. Select the model again to restart it.".into());
         }
         json!({
@@ -841,6 +853,12 @@ impl App {
             }
             let cancelled = app.http.progress.stop.load(Relaxed);
             let mut state = app.lock();
+            let step = state.job.as_ref().map(|j| j.phase).filter(|_| result.is_err());
+            // The estimate without what was measured here, to see how good the formula is.
+            let speed = state.loaded.iter().find(|l| l.is(&id, &quant)).filter(|_| result.is_ok())
+                .and_then(|l| Some((l.run.speed, fit::estimate(&app.profile, &m, &f, &app.rules).ok()?.speed[1])));
+            let how = if result.is_ok() { "ready" } else if cancelled { "cancelled" } else { "failed" };
+            app.usage.send("model started", usage::started(&id, &quant, job.need > 0, how, step, speed));
             state.job = None;
             state.starting = None;
             if let Err(e) = result {

@@ -47,6 +47,12 @@ documents, word for word. **Use past chats** does the same with your other chats
 exchange, load only what is needed) comes from [MemPalace](https://github.com/MemPalace/mempalace). The search here goes by words,
 not by meaning, and needs no extra model.
 
+## Usage statistics
+
+`KEY` at the top of `src/usage.rs` is the PostHog project they go to, and `PLACE` its region. With an empty key MyAI never asks and never
+sends. If you publish your own version of MyAI, use your own key or leave it empty. To see what goes out, set
+`MYAI_USAGE_TEST=http://127.0.0.1:9444` and listen there; only addresses on this computer are accepted.
+
 ## Skills
 
 Each skill is a folder in `skills` with a `SKILL.md`, the form Claude uses. Only the instructions are used: scripts and other files
@@ -106,6 +112,7 @@ from this computer, at http://127.0.0.1:8642. Chats are stored in the browser.
 | `src/memory.rs` | Searches old chats |
 | `src/files.rs` | Gets the text out of PDF, Word, PowerPoint and Excel files |
 | `src/settings.rs` | Remembers folders and other choices |
+| `src/usage.rs` | Sends usage statistics, if the user agreed |
 | `src/tablet.rs` | Lets a tablet in with a code |
 | `src/pair.html` | The page where a tablet enters the code |
 

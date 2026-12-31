@@ -17,3 +17,4 @@ pub mod skills;
 pub mod tablet;
 pub mod team;
 pub mod together;
+pub mod usage;

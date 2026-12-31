@@ -127,7 +127,7 @@ form{position:sticky;bottom:var(--keys,0px);padding:12px 0 16px;background:var(-
 .msg.user>img{display:block;max-width:100%;max-height:280px;border-radius:8px;margin-bottom:8px}form label{display:flex;align-items:center;gap:8px;min-height:36px;font-size:.875rem;line-height:1.25rem}textarea{width:100%;min-height:44px;max-height:200px;padding:10px 8px;border:0;outline:0;background:none;color:inherit;font:400 1rem/1.5rem "IBM Plex Sans",system-ui,sans-serif;resize:none;field-sizing:content}
 ::placeholder{color:var(--text-secondary);opacity:1}
 dialog{width:min(560px,calc(100vw - 40px));padding:32px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--bg-page);color:var(--text-primary)}dialog::backdrop{background:#0009}
-dialog h2{font-size:1.25rem;line-height:1.75rem;overflow-wrap:anywhere}dialog ul{margin:16px 0;padding:0;list-style:none;display:grid;gap:12px}dialog li{overflow-wrap:anywhere;line-height:1.5rem}dialog .acts{margin-top:24px}
+dialog h2{font-size:1.25rem;line-height:1.75rem;overflow-wrap:anywhere}dialog ul{margin:16px 0;padding:0;list-style:none;display:grid;gap:12px}dialog li{overflow-wrap:anywhere;line-height:1.5rem}dialog .acts{margin-top:24px}#usageask p+p{margin-top:12px}#usagetitle{outline:0}
 /* Tablets and narrow windows. */
 @media(max-width:960px){header{padding-inline:32px}.job{padding-inline:32px}body.rail.open{--side:64px}.open #side{box-shadow:0 6px 20px light-dark(#00000021,#00000066)}}
 @media(max-width:640px){header{grid-template-columns:auto 1fr auto;gap:8px;padding:12px}header strong{display:none}.bar{flex-wrap:nowrap}#model{min-width:0}.bar label{white-space:nowrap}.seg{justify-self:start}.seg a{min-width:0;padding:0 12px}.job{padding-inline:20px}body.rail,body.rail.open{--side:0px}body:not(.open) #side{display:none}body.rail :is(#past,#clear){display:flex}}
@@ -180,6 +180,7 @@ dialog h2{font-size:1.25rem;line-height:1.75rem;overflow-wrap:anywhere}dialog ul
 <section class="mine"><h3>Chats folder</h3><p><b id="folder"></b></p><div class="acts"><button class="btn alt" id="change" type="button">Change folder</button><button class="btn alt" id="showfolder" type="button">Open folder</button></div></section>
 <section class="mine"><h3>Models folder</h3><p><b id="modelfolder"></b></p><div class="acts"><button class="btn alt" id="changemodels" type="button">Change folder</button><button class="btn alt" id="showmodels" type="button">Open folder</button></div></section>
 <section id="speech" class="mine"><h3>Voice typing</h3><p>Turns your speech into text on this computer. Uses 1.0 GB of disk space.</p><div class="acts"><button class="btn alt" id="dropspeech" type="button">Delete</button></div></section>
+<section id="usagebox" class="mine" hidden><label><input type="checkbox" id="usage"><span><b>Share usage statistics</b><small>Tells the makers of MyAI which models and features are used and what fails. Never your chats, files or name.</small></span></label><div class="acts"><button class="btn alt" id="usageshow" type="button">See what is sent</button></div></section>
 <p class="bad" id="settingsbad" role="alert"></p><div class="acts"><button class="btn" id="settingsok" type="button">Done</button></div></dialog>
 <dialog id="where" aria-labelledby="wheretitle"><h2 id="wheretitle"></h2><p id="wheretext"></p><label>Location <input type="text" id="path" spellcheck="false"></label><p class="bad" id="pathbad" role="alert"></p><div class="acts"><button class="btn" id="pathok" type="button">Use this folder</button><button class="btn alt" id="browse" type="button">Browse…</button><button class="btn alt" id="pathno" type="button">Cancel</button></div></dialog>
 <dialog id="sure" aria-labelledby="suretitle"><h2 id="suretitle"></h2><p id="suretext"></p><div class="acts"><button class="btn" id="sureyes" type="button">Delete</button><button class="btn alt" id="sureno" type="button">Keep</button></div></dialog>
@@ -192,6 +193,8 @@ dialog h2{font-size:1.25rem;line-height:1.75rem;overflow-wrap:anywhere}dialog ul
 <div id="usage" popover aria-label="Tokens used"></div>
 <div id="menu" popover aria-label="Choose a model"></div>
 <!-- Asks before a download, with every file, its size and its source. -->
+<dialog id="usageask" aria-labelledby="usagetitle"><h2 id="usagetitle" tabindex="-1" autofocus>Help improve MyAI?</h2><p>MyAI can send usage statistics to its makers. They show which computers it runs well on and what needs fixing.</p><p><b>Sent:</b> your graphics card, memory size and Windows version, the models you start and how fast they are, which features you use, and at which step something failed.</p><p><b>Never sent:</b> your chats, files, folder names or name.</p><p>The statistics go to PostHog, a service in the EU, under a random number. You can change this at any time in Settings.</p><p class="bad" id="usagebad" role="alert"></p><div class="acts"><button class="btn alt" id="usageyes" type="button">Share statistics</button><button class="btn alt" id="usageno" type="button">No thanks</button></div></dialog>
+<dialog id="usagelog" aria-labelledby="usagelogtitle"><h2 id="usagelogtitle">What is sent</h2><p id="usagenow"></p><ul id="usagelist"></ul><div class="acts"><button class="btn" id="usageok" type="button">Done</button></div></dialog>
 <dialog id="ask" aria-labelledby="asktitle"><h2 id="asktitle"></h2><p>These files will be saved on this computer. You can cancel and continue later.</p><ul id="askfiles"></ul><div id="askplace"><p id="askhint"></p><label>Save models in <input type="text" id="askpath" spellcheck="false"></label><button class="link" id="askbrowse" type="button">Browse…</button></div><p id="askinfo"></p><p class="bad" id="askbad" role="alert"></p><div class="acts"><button class="btn" id="askyes" type="button"></button><button class="btn alt" id="askno" type="button">Not now</button></div></dialog>
 <script>
 // Short names used everywhere below. $ finds an element by its id, el makes a new one, store remembers small
@@ -485,7 +488,7 @@ b.append(el('span',c.title),el('small',`${new Date(y,mo-1,d).toLocaleDateString(
 b.onclick=async()=>{tuck();if(c.id==chatId)return;try{const v=await api('chats/open',{id:c.id});showChat(v.id,v.messages,v)}catch(e){note(e.message)}}
 x.innerHTML='<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.6L14 6"/></svg>';x.title='Delete';x.setAttribute('aria-label','Delete '+c.title);x.onclick=()=>sure('Delete this chat?',`"${c.title}" will be removed from the history for good.${c.saved?' The exported copy stays.':''}${c.notes?' Its notes (.md) stay too.':''}`,async()=>{gone.add(c.id);try{await api('chats/delete',{id:c.id});if(c.id==chatId)showChat(newId(),[])}catch(e){gone.delete(c.id);note(e.message)}drawHistory()})
 l.append(b,x);return l}));if(!v.chats.length){const l=el('li');l.append(el('p',q?'No chat matches.':view?'Chats you start now belong to this project.':'Your chats will appear here.'));$('chats').append(l)}mark()}
-$('savechat').onclick=async()=>{$('settings').close();try{note('Exported to '+(await api('chats/save',record(chatId,chat))).saved);drawHistory()}catch(e){note('Not exported: '+e.message)}}
+$('savechat').onclick=async()=>{$('settings').close();try{note('Exported to '+(await api('chats/save',record(chatId,chat))).saved);used('export chat');drawHistory()}catch(e){note('Not exported: '+e.message)}}
 const wrong=e=>$('settingsbad').textContent=e.message
 // Fills in the Settings window.
 async function places(){$('settingsbad').textContent='';try{const v=await api('settings');$('folder').textContent=v.chats;$('modelfolder').textContent=v.models;$('speech').hidden=!v.speech;if(!away)tabletIs(await api('tablet'))}catch(e){wrong(e)}}
@@ -562,7 +565,7 @@ const words=m=>guide(m)+(m.files||[]).map(f=>`<file name="${f.name}">\n${f.text}
 // small pieces: progress, thoughts, words, and finally the token count. Each piece updates `m`, and the
 // screen follows at most once per frame.
 // If Smart split the request, this runs once per part, each with its own model.
-async function send(text,images,files,by,past=[],parts,skill){const mine=chat,id=chatId;chat.push({role:'user',content:text,...skill&&{skill},...aside.wrote&&{used:asides()},...images.length&&{images},...files.length&&{files}});add(chat.at(-1))
+async function send(text,images,files,by,past=[],parts,skill){const mine=chat,id=chatId;chat.push({role:'user',content:text,...skill&&{skill},...aside.wrote&&{used:asides()},...images.length&&{images},...files.length&&{files}});add(chat.at(-1));used('chat',$('think').checked&&'deep thinking',skill&&'skills',images.length&&'images',files.length&&'documents')
 const sees=S.running.images,from=since(chat),last=chat.length-1,first=chat.findIndex((m,i)=>i>from&&m.role=='user')
 if(past.length)by+=' · looked back at '+[...new Set(past.map(p=>p.own?'earlier messages':`"${p.title.slice(0,40)}"`))].join(', ')
 const given=(m,i)=>(from>=0&&i==first?'Notes on our conversation so far:\n'+chat[from].content+'\n\n---\n\n':'')+(past.length&&i==last?'These parts of earlier conversations may help. Ignore them if they do not.\n'+past.map(p=>'<earlier>\n'+p.text+'\n</earlier>').join('\n')+'\n\n---\n\n':'')+words(m)
@@ -638,7 +641,7 @@ if(++at>1||parts>1){m.by=`Part ${at} of about ${Math.max(at,parts)}. Nothing is 
 const sum=async t=>{const v=await answer([{role:'user',content:'Conversation:\n'+t+'\n\n---\n'+NOTES}],600,busy.signal);if(!v)throw Error('the model gave no notes');return v}
 notes+=(notes?'\n':'')+await sum(text.slice(0,take));if(cost(notes)>room*.25)notes=await sum(notes);text=text.slice(take)}
 const after=cost(notes);if(after>before*.8)throw Error('the notes would be about as long as the chat')
-const{saved}=await api('chats/compact',{chat:record(id,mine),notes})
+const{saved}=await api('chats/compact',{chat:record(id,mine),notes});used('compact chat')
 m.content=notes;m.by=`About ${Math.round(before/10)*10} tokens became ${Math.round(after/10)*10}. Notes: ${saved}`;m.done=true;m.used=asides();mine.splice(end,0,m);for(const x of mine.slice(end+1))if(x.used)x.used.part=true;ok=true}
 catch(e){note(e.name=='AbortError'?'Compacting was stopped. The chat is unchanged.':'Not compacted: '+e.message+'.')}
 busy=null;goes('Send');if(chat===mine){$('log').replaceChildren(...mine.map(m=>{const b=el('div');fill(b,m);return b}));save()}status();if(ok)await keep(id,mine);return ok}
@@ -774,7 +777,7 @@ sound.getTracks().forEach(t=>t.stop())
 if(!await loading)return
 if(!kept){await api('speech/stop',{});return}
 const all=new Blob(bits,{type:rec.mimeType}),w=all.size?await wav(all).catch(()=>{throw Error('The recording could not be read. Try again.')}):{seconds:0};if(w.seconds<.4||w.peak<.01){await api('speech/stop',{});note('No speech was heard.');return}
-const t=(await api('speech/text',{sound:w.data})).text;note(t?'':'No speech was heard.');if(t)insert(t)}
+const t=(await api('speech/text',{sound:w.data})).text;note(t?'':'No speech was heard.');used('voice typing');if(t)insert(t)}
 catch(e){note(e.message);if(loading){await loading;api('speech/stop',{}).catch(()=>{})}}
 finally{sound?.getTracks().forEach(t=>t.stop());micIs('Speak instead of typing')}}
 $('mic').onclick=()=>voice?voice(true):listen()
@@ -835,6 +838,21 @@ const t=[...Object.entries(m.scores),...Object.entries(m.skills).map(([k,v])=>[k
 const mem=el('td',m.memory.toFixed(1)+' GB','n');mem.append(el('small',m.place));const act=el('td');act.append(button(m,m.here))
 r.append(n,b,from,s,el('td',m.size.toFixed(1)+' GB','n'),mem,el('td',m.params>=9.995e8?(m.params/1e9).toFixed(1)+' B':Math.round(m.params/1e6)+' M','n'),out,el('td',t||'not tested'),act);return r}
 for(const i of['q','s','t','u'])$(i).oninput=draw
+// Usage statistics (src/usage.rs). Asked once, on the computer itself, and only if this copy can send them.
+async function usageIs(v){$('usagebox').hidden=!v.available;$('usage').checked=v.on===true;return v}
+const agree=async on=>{try{await usageIs(await api('usage',{on}));$('usageask').close()}catch(e){$('usagebad').textContent='This could not be saved: '+e.message}}
+$('usageyes').onclick=()=>agree(true);$('usageno').onclick=()=>agree(false)
+// Closing the question with Escape is a no as well.
+$('usageask').oncancel=e=>{e.preventDefault();agree(false)}
+$('usage').onchange=async()=>{const on=$('usage').checked;$('settingsbad').textContent='';try{await usageIs(await api('usage',{on}))}catch(e){$('usage').checked=!on;wrong(e)}}
+$('usageok').onclick=()=>$('usagelog').close()
+$('usageshow').onclick=async()=>{let v;try{v=await api('usage')}catch(e){return wrong(e)}
+const list=o=>Object.entries(o).filter(([,x])=>x!=null).map(([k,x])=>k+': '+(x===true?'yes':x===false?'no':x)).join(' · '),line=(a,b)=>{const l=el('li',a);l.append(el('small',b));return l}
+$('usagenow').textContent=v.on?`Sent since MyAI was opened, newest first. This copy's random number is ${v.id}.`:'Nothing is sent while this is off. If you switch it on, this is what can be sent:'
+$('usagelist').replaceChildren(...(v.on?v.sent.toReversed().map(x=>line(x.event+' · '+new Date(x.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+(x.arrived?'':' · did not arrive'),list(x.details))):[line('With everything',list(v.about)),line('app opened','each time MyAI starts'),line('model started','model, whether it was downloaded, whether it worked or at which step it failed, real and estimated speed'),line('feature used',v.features.join(', ')),line('engine stopped','the program that runs the models quit unexpectedly')]))
+$('settings').close();$('usagelog').showModal()}
+const used=(...x)=>{if(!away&&$('usage').checked)api('usage',{used:x.filter(Boolean)}).catch(()=>{})}
+if(!away)api('usage').then(usageIs).then(v=>{if(v.available&&v.on==null)$('usageask').showModal()}).catch(()=>{})
 // Start: draw the chat from last time and some placeholders, then fetch everything else.
 for(const m of chat){m.done=true;add(m)}
 if(!location.hash)history.replaceState(null,'','#chat')

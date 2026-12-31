@@ -2,7 +2,7 @@
 //!
 //! Everything this program fetches from the internet passes through here: lists and small files with
 //! `get`, models and the engine with `download`. The only sites asked are Hugging Face for models and
-//! GitHub for the engine.
+//! GitHub for the engine. The one thing sent elsewhere is usage statistics, if the user agreed: see usage.rs.
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};

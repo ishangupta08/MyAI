@@ -14,7 +14,7 @@ New-Item -ItemType Directory "$files\runtime" | Out-Null
 Copy-Item target\release\myai-window.exe "$files\MyAI.exe"
 # The same for the terminal; the window also uses it to look at computers without an NVIDIA card.
 Copy-Item target\release\myai.exe "$files\myai-terminal.exe"
-Copy-Item catalogue.json, data\NOTICE.md $files
+Copy-Item catalogue.json, LICENSE, data\NOTICE.md $files
 
 # The engine needs these files from Microsoft, and a fresh Windows does not have them.
 $programs = ${env:ProgramFiles(x86)}, $env:ProgramFiles

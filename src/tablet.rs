@@ -19,8 +19,8 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 const TRIES: u32 = 10;
 
 /// Things that act on the computer itself, or give access to others.
-const HERE_ONLY: [&str; 8] = [
-    "/api/front", "/api/tablet", "/api/chats/folder", "/api/chats/browse", "/api/chats/show", "/api/skills/show", "/api/models/folder", "/api/models/show",
+const HERE_ONLY: [&str; 9] = [
+    "/api/usage", "/api/front", "/api/tablet", "/api/chats/folder", "/api/chats/browse", "/api/chats/show", "/api/skills/show", "/api/models/folder", "/api/models/show",
 ];
 
 /// The way in for tablets. It exists only while access is switched on, and closes when it is dropped.
