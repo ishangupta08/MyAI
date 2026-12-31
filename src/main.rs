@@ -70,6 +70,7 @@ struct Machine {
     ram_bandwidth: Option<f64>,
 }
 
+// What the terminal program can do. The lines starting with /// below are also its help text.
 #[derive(Subcommand)]
 enum Command {
     /// Show what this computer offers
@@ -148,6 +149,7 @@ impl Machine {
         self.profile.is_some() || self.gpu.is_some() || self.ram.is_some() || self.ram_bandwidth.is_some()
     }
 
+    /// The computer to plan for: from a file, or this one with the parts the user described put in place.
     fn profile(&self) -> Res<Profile> {
         if let Some(path) = &self.profile {
             return Ok(serde_json::from_slice(&std::fs::read(path)?)?);

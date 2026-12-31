@@ -25,6 +25,8 @@ const PLACE: &str = "https://eu.i.posthog.com";
 const FEATURES: [&str; 9] =
     ["chat", "deep thinking", "skills", "images", "documents", "voice typing", "compact chat", "export chat", "tablet"];
 
+/// What the statistics need: the settings folder, facts about the computer, where to send them, and what has
+/// gone out since MyAI was opened.
 pub struct Usage {
     home: PathBuf,
     about: Value,
@@ -34,6 +36,7 @@ pub struct Usage {
     used: Mutex<Vec<&'static str>>,
 }
 
+/// Opens a lock, even if another request crashed while holding it.
 fn held<T>(x: &Mutex<T>) -> MutexGuard<'_, T> {
     x.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -57,6 +60,7 @@ pub fn started(id: &str, quant: &str, downloaded: bool, result: &str, step: Opti
 }
 
 impl Usage {
+    /// Prepares everything and sends nothing.
     pub fn new(home: &Path, p: &Profile) -> Usage {
         let (mut key, mut place) = (KEY.to_string(), PLACE.to_string());
         // For trying it out: a stand-in for PostHog on this computer, and nowhere else.
@@ -93,6 +97,7 @@ impl Usage {
         })
     }
 
+    /// Tells that MyAI was opened, if the user agreed. The same goes for everything below.
     pub fn opened(&self) {
         self.send("app opened", json!({}));
     }

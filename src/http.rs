@@ -3,6 +3,7 @@
 //! Everything this program fetches from the internet passes through here: lists and small files with
 //! `get`, models and the engine with `download`. The only sites asked are Hugging Face for models and
 //! GitHub for the engine. The one thing sent elsewhere is usage statistics, if the user agreed: see usage.rs.
+//! update.rs asks GitHub for newer versions of MyAI.
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -14,6 +15,7 @@ use std::time::Duration;
 
 /// The result of anything that can go wrong: a value, or a message for the user.
 pub type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+/// Where the models come from.
 pub const HUB: &str = "https://huggingface.co";
 
 /// The address of a file in a fixed revision, so that it cannot change between listing and downloading.

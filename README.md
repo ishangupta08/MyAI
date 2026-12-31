@@ -6,7 +6,7 @@ Not sure which AI model your PC can handle? MyAI checks your graphics card and m
 
 ### [⬇ Download MyAI for Windows](https://github.com/ishangupta08/MyAI/releases/latest/download/MyAI-Setup.exe)
 
-Free, 8.6 MB, for 64-bit Windows 10 and 11. On a Mac or Linux, [build it yourself](#build-it-yourself).
+Free, 8.7 MB, for 64-bit Windows 10 and 11. On a Mac or Linux, [build it yourself](#build-it-yourself).
 
 ![MyAI, a local AI chat app for Windows, answering a question](docs/chat.png)
 
@@ -27,7 +27,7 @@ You need the internet to download a model. After that you can chat offline.
 
 Open MyAI and look: it lists only the models that fit your computer. A graphics card with its own memory (a GPU) makes answers much faster. Without one, smaller models run on the processor.
 
-Speed is shown in tokens per second. A token is a piece of a word, and eight tokens make about six words. This is roughly how much speed you need:
+Speed is shown in tokens per second. A token is a piece of a word, and eight tokens make about six words. The **Models** page shows what each model is fast enough for on your computer, and you can filter the list by it:
 
 | What you're doing | Just usable | Comfortable |
 | --- | --- | --- |
@@ -38,6 +38,8 @@ Speed is shown in tokens per second. A token is a piece of a word, and eight tok
 | AI agents that work through many steps | 40 | 70 |
 
 These are rules of thumb, based on [this comparison](https://openclawdc.com/blog/usable-tokens-per-second-by-task/). MyAI doesn't recommend models it expects to run below 8 tokens per second.
+
+If a downloaded model doesn't fit in the memory that is free, the chat says roughly how much is missing. Close some programs and it unlocks by itself.
 
 MyAI has been tested on one laptop so far, with an NVIDIA GTX 1660 Ti and 16 GB of memory. AMD and Intel graphics cards should work but haven't been tested. If something goes wrong on yours, please [open an issue](https://github.com/ishangupta08/MyAI/issues).
 
@@ -62,9 +64,9 @@ Settings also has a dark theme and lets you change where chats and models are ke
 
 ## Is it private?
 
-Yes. Your messages, files and voice stay on your computer. MyAI goes online to download models from Hugging Face and the program that runs them from GitHub. Nothing you write is sent with those requests.
+Yes. Your messages, files and voice stay on your computer. MyAI goes online to download models from Hugging Face and the program that runs them from GitHub. When it starts, it also asks GitHub whether there is a newer version of MyAI; you can switch that off in Settings. Nothing you write is sent with those requests.
 
-**Usage statistics are off unless you say yes.** From version 0.2.0, MyAI asks once whether you want to share them. They help us see which computers MyAI runs well on and what needs fixing.
+**Usage statistics are off unless you say yes.** From version 0.2.0, MyAI asks once whether it may send small reports about how it runs. They show us which computers it runs well on and what needs fixing.
 
 - **Sent if you agree:** MyAI and Windows version, graphics card, memory size, which models you start, whether they worked and how fast they are, which features you use, and whether the engine quit unexpectedly.
 - **Never sent:** your chats, files, folder names, skills, projects or the text of error messages.
@@ -85,7 +87,11 @@ AI models can be wrong and still sound sure. Check anything important.
 
 **I already have models downloaded by MyAI.** Choose their folder under **Settings > Models folder**.
 
-**How do I update?** Close MyAI, then download and run the new installer. Your chats, settings and models stay. New versions also bring new models.
+**How do I update?** MyAI tells you when it starts if there is a newer version. Press **Update now**: it downloads the update, installs it and opens again in the same chat. Your chats, settings and models stay.
+
+Versions 0.1.0 and 0.2.0 can't do this yet. If you have one of them, close MyAI, then download and run the new installer once.
+
+**Does it slow down my computer?** Hardly, while it waits. A loaded model takes several GB of memory, so MyAI unloads it after 15 minutes without a message and loads it again when you write. You can switch that off with **Settings > Free memory when idle**. While a model answers it works hard, but your other programs go first.
 
 **How do I uninstall?** Open Windows **Settings > Apps**, find MyAI and choose Uninstall. It asks whether to delete your chats and models too, and keeps them unless you say yes.
 
@@ -130,11 +136,21 @@ MyAI is under the [MIT licence](LICENSE): you may use, change and share it, as l
 <details>
 <summary><b>What changed in each version</b></summary>
 
+### 0.3.0 (31 December 2026)
+
+- **Updates:** MyAI tells you about a new version when it starts and can install it for you. You come back to the same chat, and a message you haven't sent yet is still there.
+- **Lighter:** it uses much less of the processor, and nearly none while minimised. A model you haven't used for 15 minutes is unloaded to free memory, and loads again when you write.
+- **Easier to choose:** the Models page shows what each model is fast enough for, such as chat, long texts or coding, and has a filter for it.
+- **Clearer message:** if a model doesn't fit in memory, MyAI says how much is missing and carries on once there is enough.
+- The question about usage statistics is easier to read and comes only once.
+- Fixed: the token counter's details open again.
+- Fixed: a chat with many large pictures could reopen without them.
+
 ### 0.2.0 (31 December 2026)
 
 - MyAI asks once whether you want to share usage statistics. Nothing is sent unless you say yes, and you can change your mind in Settings.
 - The MIT licence now comes with the program.
-- Known problem: the token counter's details don't open. This will be fixed in the next version.
+- Known problem: the token counter's details don't open. Fixed in 0.3.0.
 
 ### 0.1.0 (30 December 2026)
 

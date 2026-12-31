@@ -39,6 +39,7 @@ pub struct Header {
 /// Raise this when `parse` learns something new, so old records are re-read.
 pub const READER: u32 = 2;
 
+/// Why reading stopped.
 #[derive(Debug, PartialEq)]
 pub enum Error {
     /// The file is fine so far, but more bytes are needed.
@@ -75,6 +76,7 @@ impl<'a> Reader<'a> {
         b[..n as usize].copy_from_slice(self.take(n)?);
         Ok(u64::from_le_bytes(b))
     }
+    /// Text: first its length, then the letters. An absurd length means the file is damaged.
     fn string(&mut self) -> Result<String, Error> {
         let n = self.uint(8)?;
         if n > 1 << 26 {

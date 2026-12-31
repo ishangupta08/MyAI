@@ -19,8 +19,6 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
-; MyAI.exe holds this name while it runs; Setup then asks to close it first.
-AppMutex=MyAI-is-running
 CloseApplications=no
 SetupIconFile=icon.ico
 WizardStyle=modern
@@ -41,8 +39,47 @@ Name: "{autodesktop}\MyAI"; Filename: "{app}\MyAI.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\MyAI.exe"; Description: "Start MyAI"; Flags: nowait postinstall skipifsilent
+; After an update that MyAI started itself.
+Filename: "{app}\MyAI.exe"; Flags: nowait; Check: Updating
 
 [Code]
+{ MyAI starts Setup with /UPDATE and then closes (src/update.rs). }
+function Updating: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/UPDATE') = 0 then
+      Result := True;
+end;
+
+{ MyAI.exe holds this name while it runs. Its files cannot be replaced until it has closed. }
+function Closed(Asking: Boolean): Boolean;
+var
+  I: Integer;
+begin
+  if Asking then
+    while CheckForMutexes('MyAI-is-running') do
+      if SuppressibleMsgBox('MyAI is open. Close it, then choose OK.', mbInformation, MB_OKCANCEL, IDCANCEL) = IDCANCEL then
+        Break;
+  if not Asking then
+    for I := 1 to 60 do
+      if CheckForMutexes('MyAI-is-running') then
+        Sleep(500);
+  Result := not CheckForMutexes('MyAI-is-running');
+end;
+
+function InitializeSetup: Boolean;
+begin
+  Result := Closed(not Updating);
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := Closed(True);
+end;
+
 { Chats and downloaded models are the user's, so they stay unless the user says otherwise. }
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var

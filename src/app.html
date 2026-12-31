@@ -35,10 +35,10 @@ select{appearance:none;padding:0 44px 0 16px;background-image:url("data:image/sv
 #count{margin-bottom:8px;font-size:.875rem;line-height:1.375rem}
 .wrap{overflow-x:auto;border:1px solid var(--border-default);border-radius:12px;background:var(--bg-card)}
 table{border-collapse:collapse;width:100%;font-size:.875rem;line-height:1.375rem;font-variant-numeric:tabular-nums}
-th,td{padding:16px 12px;text-align:left;vertical-align:top}:is(th,td):first-child{padding-left:24px;min-width:220px}:is(th,td):last-child{padding-right:24px}
+th,td{padding:16px 8px;text-align:left;vertical-align:top}:is(th,td):first-child{padding-left:24px;min-width:190px}:is(th,td):last-child{padding-right:24px}
 td{border-top:1px solid var(--border-subtle)}#head td{border:0}th{padding-block:0;white-space:nowrap}
 th button{min-height:48px;padding:0;font-weight:600}th button:hover,a:hover{color:var(--text-accent)}
-tbody tr:hover{background:var(--bg-accent-subtle)}.n{text-align:right;white-space:nowrap}
+tbody tr:hover{background:var(--bg-accent-subtle)}#rows td:last-child:has(.btn){position:sticky;right:0;padding-right:16px;background:var(--bg-card)}#rows td.date small{white-space:normal}.wide #rows td:last-child:has(.btn){border-left:1px solid var(--border-subtle)}#rows tr:hover td:last-child:has(.btn){background:linear-gradient(var(--bg-accent-subtle),var(--bg-accent-subtle)),var(--bg-card)}#needs th{padding-block:12px}footer .wrap{margin-bottom:12px}.n{text-align:right;white-space:nowrap}
 small{display:block;font-size:.75rem;line-height:1.125rem;color:var(--text-secondary)}
 a{color:inherit;font-weight:500;text-decoration-color:var(--text-accent);text-underline-offset:3px;overflow-wrap:anywhere}
 .tag{display:inline-block;margin:6px 6px 0 0;padding:2px 10px;border:1px solid currentColor;border-radius:999px;font-size:.75rem;line-height:1.125rem;font-weight:500;color:var(--text-warning)}
@@ -77,7 +77,7 @@ body{display:flex;flex-direction:column;min-height:100dvh}main{width:100%}.job{w
 .msg pre{padding:16px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--bg-card);overflow-x:auto;font-size:.875rem;line-height:1.375rem}.msg code{font-family:ui-monospace,Consolas,monospace;font-size:.875em}.msg pre code{font-size:inherit}
 .msg table{width:auto}.msg th,.msg td{padding:8px 16px 8px 0!important;min-width:0!important}
 details{color:var(--text-secondary);font-size:.875rem;line-height:1.375rem}summary{cursor:pointer;min-height:28px}details div{white-space:pre-wrap;padding-left:16px;border-left:2px solid var(--border-subtle)}
-.now{display:flex;align-items:center;gap:8px;margin:0!important;min-height:28px;font-size:.875rem;line-height:1.25rem;color:var(--text-secondary)!important;font-variant-numeric:tabular-nums}.now b{font-weight:500;color:var(--text-primary)}.now::before{content:"";flex:none;width:8px;height:8px;border-radius:999px;background:var(--bg-accent);animation:pulse .9s ease-in-out infinite alternate}.now span{min-width:0}
+.now{display:flex;align-items:center;gap:8px;margin:0!important;min-height:28px;font-size:.875rem;line-height:1.25rem;color:var(--text-secondary)!important;font-variant-numeric:tabular-nums}.now b{font-weight:500;color:var(--text-primary)}.now::before{content:"";flex:none;width:8px;height:8px;border-radius:999px;background:var(--bg-accent)}.now.beat::before{opacity:.35}.note .now::before{animation:pulse .9s ease-in-out infinite alternate}.now span{min-width:0}
 .peek{display:flex;flex-direction:column;justify-content:flex-end;max-height:66px;overflow:hidden;margin:0 0 12px;padding-left:16px;border-left:2px solid var(--border-subtle);font-size:.875rem;line-height:1.375rem;color:var(--text-secondary)!important;white-space:pre-wrap}.msg .link{margin-top:4px}
 .msg.user .cmd{display:block;width:fit-content;margin-bottom:4px;font-size:.875rem;line-height:1.25rem;font-weight:600;color:var(--text-accent)}.msg.user .cmd:last-child{margin:0}
 .said{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -127,7 +127,7 @@ form{position:sticky;bottom:var(--keys,0px);padding:12px 0 16px;background:var(-
 .msg.user>img{display:block;max-width:100%;max-height:280px;border-radius:8px;margin-bottom:8px}form label{display:flex;align-items:center;gap:8px;min-height:36px;font-size:.875rem;line-height:1.25rem}textarea{width:100%;min-height:44px;max-height:200px;padding:10px 8px;border:0;outline:0;background:none;color:inherit;font:400 1rem/1.5rem "IBM Plex Sans",system-ui,sans-serif;resize:none;field-sizing:content}
 ::placeholder{color:var(--text-secondary);opacity:1}
 dialog{width:min(560px,calc(100vw - 40px));padding:32px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--bg-page);color:var(--text-primary)}dialog::backdrop{background:#0009}
-dialog h2{font-size:1.25rem;line-height:1.75rem;overflow-wrap:anywhere}dialog ul{margin:16px 0;padding:0;list-style:none;display:grid;gap:12px}dialog li{overflow-wrap:anywhere;line-height:1.5rem}dialog .acts{margin-top:24px}#usageask p+p{margin-top:12px}#usagetitle{outline:0}
+dialog h2{font-size:1.25rem;line-height:1.75rem;overflow-wrap:anywhere}dialog ul{margin:16px 0;padding:0;list-style:none;display:grid;gap:12px}dialog li{overflow-wrap:anywhere;line-height:1.5rem}dialog .acts{margin-top:24px}#updatebox .acts+p{margin-top:16px}#usageask p+p{margin-top:12px}#usagetitle{outline:0}
 /* Tablets and narrow windows. */
 @media(max-width:960px){header{padding-inline:32px}.job{padding-inline:32px}body.rail.open{--side:64px}.open #side{box-shadow:0 6px 20px light-dark(#00000021,#00000066)}}
 @media(max-width:640px){header{grid-template-columns:auto 1fr auto;gap:8px;padding:12px}header strong{display:none}.bar{flex-wrap:nowrap}#model{min-width:0}.bar label{white-space:nowrap}.seg{justify-self:start}.seg a{min-width:0;padding:0 12px}.job{padding-inline:20px}body.rail,body.rail.open{--side:0px}body:not(.open) #side{display:none}body.rail :is(#past,#clear){display:flex}}
@@ -159,7 +159,7 @@ dialog h2{font-size:1.25rem;line-height:1.75rem;overflow-wrap:anywhere}dialog ul
 <h1>Models this computer can run</h1><p id="pc">Checking which models fit…</p><fieldset class="wish"><legend>What do you want to do?</legend><div id="chips"></div><small>Choose one or more. The recommendations and the list below follow.</small></fieldset><section class="picks" aria-live="polite"><h2 id="pickhead">Recommended for you</h2><div class="cards" id="picks"></div></section>
 <section id="disksec" hidden><h2>On this computer</h2><ul class="disk" id="disk"></ul></section>
 <div class="tools"><label>Name <input type="search" id="q" placeholder="Search by name"></label>
-<label>Speed <select id="s"><option value="0">Any speed</option><option value="15">15+ tokens/s</option><option value="30">30+ tokens/s</option><option value="60">60+ tokens/s</option></select></label>
+<label>Fast enough for <select id="s"></select></label>
 <label>Abliterated models <select id="u"><option value="">Show all</option><option value="only">Only abliterated</option><option value="hide">Hide abliterated and uncensored</option></select></label>
 <label class="check"><input type="checkbox" id="t"> Only models with test scores</label></div>
 <p id="count" aria-live="polite"></p>
@@ -168,7 +168,7 @@ dialog h2{font-size:1.25rem;line-height:1.75rem;overflow-wrap:anywhere}dialog ul
 <p><b>Abliterated</b> means someone edited the model to remove its safety refusals. <b>Uncensored</b> means its maker says it refuses less, by any method. Such models don't inherit the original's test scores.</p>
 <p><b>Images, Video, Audio</b> mean the model can understand them, not create them. To send images in Chat, use Add image; the first time, it offers a small extra file. The chat does not take video or audio.</p>
 <p><b>Based on</b> is the model it was trained, edited or merged from, as its publisher states it. <b>Released</b> is when the model came out; for a compressed copy, when its original did. “Updated” is the last change to the files or page you would download from.</p>
-<p><b>Speed</b> is an estimate for a half-full conversation, unless marked as measured. 8 tokens is about 6 words. <b>Accuracy</b> is the average of the test scores for your chosen tasks; “~” marks parts estimated from other results. <b>Test scores</b> are for the uncompressed models, out of 100 and mostly reported by the makers themselves. GPQA is science questions, MMLU-Pro general knowledge, and the coding, images and maths tests are SWE-bench Verified, MMMU-Pro and AIME 2026.</p></footer>
+<p><b>Fast enough for</b> goes by speed alone; “Best at” says what a model is good at. “Up to” includes every use above it in this list. Rules of thumb, in tokens per second:</p><div class="wrap" tabindex="0" role="region" aria-label="Speed needed for each use"><table id="needs"><thead><tr><th>Use</th><th class="n">Just usable</th><th class="n">Comfortable</th><th>Why</th></tr></thead><tbody></tbody></table></div><p>Long chats, long documents and deep thinking make a model feel slower than its number. </p><p><b>Speed</b> is an estimate for a half-full conversation, unless marked as measured. 8 tokens is about 6 words. <b>Accuracy</b> is the average of the test scores for your chosen tasks; “~” marks parts estimated from other results. <b>Test scores</b> are for the uncompressed models, out of 100 and mostly reported by the makers themselves. GPQA is science questions, MMLU-Pro general knowledge, and the coding, images and maths tests are SWE-bench Verified, MMMU-Pro and AIME 2026.</p></footer>
 </main>
 <!-- Windows that open on top: settings, folders, "are you sure", skills, projects. -->
 <dialog id="settings" aria-labelledby="settingstitle"><h2 id="settingstitle">Settings</h2>
@@ -180,7 +180,9 @@ dialog h2{font-size:1.25rem;line-height:1.75rem;overflow-wrap:anywhere}dialog ul
 <section class="mine"><h3>Chats folder</h3><p><b id="folder"></b></p><div class="acts"><button class="btn alt" id="change" type="button">Change folder</button><button class="btn alt" id="showfolder" type="button">Open folder</button></div></section>
 <section class="mine"><h3>Models folder</h3><p><b id="modelfolder"></b></p><div class="acts"><button class="btn alt" id="changemodels" type="button">Change folder</button><button class="btn alt" id="showmodels" type="button">Open folder</button></div></section>
 <section id="speech" class="mine"><h3>Voice typing</h3><p>Turns your speech into text on this computer. Uses 1.0 GB of disk space.</p><div class="acts"><button class="btn alt" id="dropspeech" type="button">Delete</button></div></section>
-<section id="usagebox" class="mine" hidden><label><input type="checkbox" id="usage"><span><b>Share usage statistics</b><small>Tells the makers of MyAI which models and features are used and what fails. Never your chats, files or name.</small></span></label><div class="acts"><button class="btn alt" id="usageshow" type="button">See what is sent</button></div></section>
+<section class="mine"><label><input type="checkbox" id="rest"><span><b>Free memory when idle</b><small>Unloads the model after 15 minutes without a message. It loads again when you write, which takes a moment.</small></span></label></section>
+<section class="mine"><label><input type="checkbox" id="updates"><span><b>Look for updates on start</b><small id="versionis">Asks GitHub for a newer version of MyAI.</small></span></label></section>
+<section id="usagebox" class="mine" hidden><label><input type="checkbox" id="share"><span><b>Share usage statistics</b><small>Tells the makers of MyAI which models and features are used and what fails. Never your chats, files or name.</small></span></label><div class="acts"><button class="btn alt" id="usageshow" type="button">See what is sent</button></div></section>
 <p class="bad" id="settingsbad" role="alert"></p><div class="acts"><button class="btn" id="settingsok" type="button">Done</button></div></dialog>
 <dialog id="where" aria-labelledby="wheretitle"><h2 id="wheretitle"></h2><p id="wheretext"></p><label>Location <input type="text" id="path" spellcheck="false"></label><p class="bad" id="pathbad" role="alert"></p><div class="acts"><button class="btn" id="pathok" type="button">Use this folder</button><button class="btn alt" id="browse" type="button">Browse…</button><button class="btn alt" id="pathno" type="button">Cancel</button></div></dialog>
 <dialog id="sure" aria-labelledby="suretitle"><h2 id="suretitle"></h2><p id="suretext"></p><div class="acts"><button class="btn" id="sureyes" type="button">Delete</button><button class="btn alt" id="sureno" type="button">Keep</button></div></dialog>
@@ -193,7 +195,8 @@ dialog h2{font-size:1.25rem;line-height:1.75rem;overflow-wrap:anywhere}dialog ul
 <div id="usage" popover aria-label="Tokens used"></div>
 <div id="menu" popover aria-label="Choose a model"></div>
 <!-- Asks before a download, with every file, its size and its source. -->
-<dialog id="usageask" aria-labelledby="usagetitle"><h2 id="usagetitle" tabindex="-1" autofocus>Help improve MyAI?</h2><p>MyAI can send usage statistics to its makers. They show which computers it runs well on and what needs fixing.</p><p><b>Sent:</b> your graphics card, memory size and Windows version, the models you start and how fast they are, which features you use, and at which step something failed.</p><p><b>Never sent:</b> your chats, files, folder names or name.</p><p>The statistics go to PostHog, a service in the EU, under a random number. You can change this at any time in Settings.</p><p class="bad" id="usagebad" role="alert"></p><div class="acts"><button class="btn alt" id="usageyes" type="button">Share statistics</button><button class="btn alt" id="usageno" type="button">No thanks</button></div></dialog>
+<dialog id="updatebox" aria-labelledby="updatetitle"><h2 id="updatetitle"></h2><p id="updatetext"></p><p class="bad" id="updatebad" role="alert"></p><div class="acts"><button class="btn" id="updateyes" type="button"></button><button class="btn alt" id="updateno" type="button">Not now</button></div><p><a id="updatepage" target="_blank" rel="noopener">What's new</a></p></dialog>
+<dialog id="usageask" aria-labelledby="usagetitle"><h2 id="usagetitle" tabindex="-1" autofocus>Help improve MyAI?</h2><p>MyAI can send its makers a small report about how it runs on your computer. This shows them what works and what to fix.</p><p><b>In the report:</b> your graphics card, memory size and Windows version, which models and features you use, how fast the models are, and where something went wrong.</p><p><b>Never in it:</b> your chats, your files, folder names or your name.</p><p>Reports go to PostHog, a statistics service in the EU, under a random number. We only ask once. You can change your answer in Settings.</p><p class="bad" id="usagebad" role="alert"></p><div class="acts"><button class="btn alt" id="usageyes" type="button">Yes, send reports</button><button class="btn alt" id="usageno" type="button">No thanks</button></div></dialog>
 <dialog id="usagelog" aria-labelledby="usagelogtitle"><h2 id="usagelogtitle">What is sent</h2><p id="usagenow"></p><ul id="usagelist"></ul><div class="acts"><button class="btn" id="usageok" type="button">Done</button></div></dialog>
 <dialog id="ask" aria-labelledby="asktitle"><h2 id="asktitle"></h2><p>These files will be saved on this computer. You can cancel and continue later.</p><ul id="askfiles"></ul><div id="askplace"><p id="askhint"></p><label>Save models in <input type="text" id="askpath" spellcheck="false"></label><button class="link" id="askbrowse" type="button">Browse…</button></div><p id="askinfo"></p><p class="bad" id="askbad" role="alert"></p><div class="acts"><button class="btn" id="askyes" type="button"></button><button class="btn alt" id="askno" type="button">Not now</button></div></dialog>
 <script>
@@ -201,14 +204,18 @@ dialog h2{font-size:1.25rem;line-height:1.75rem;overflow-wrap:anywhere}dialog ul
 // things in this browser, and api asks the program on the computer (src/app.rs).
 // Text always goes in with textContent, never as HTML, so nothing a model writes can run as code.
 const $=i=>document.getElementById(i)
+// el('p','Hello','bad') makes a paragraph that says Hello, with the class bad.
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e}
-const short=id=>id.split('/')[1].replace(/[-_.]gguf$/i,''),ver=q=>q=='?'?'':' · '+q,gb=n=>(n/1e9).toFixed(n<1e8?2:1)+' GB'
+// For showing: a model's name without its publisher, its version, and a size in MB or GB.
+const short=id=>id.split('/')[1].replace(/[-_.]gguf$/i,''),ver=q=>q=='?'?'':' · '+q,gb=n=>n<1e8?Math.max(1,Math.round(n/1e6))+' MB':(n/1e9).toFixed(1)+' GB'
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}}
 const api=async(path,body)=>{const r=await fetch('/api/'+path,body?{method:'POST',body:JSON.stringify(body)}:{});const v=await r.json();if(!r.ok)throw Error(v.error?.message||v.error||'Something went wrong');return v}
 
 // Theme and sections
+const calm=matchMedia('(prefers-reduced-motion:reduce)')
 // No choice means: like the rest of the computer.
 const night=matchMedia('(prefers-color-scheme: dark)')
+// Colours the page and marks the chosen button in Settings.
 const setTheme=()=>{const t=store.get('theme')||'';document.documentElement.dataset.theme=t||(night.matches?'dark':'light');for(const b of $('themes').children)b.setAttribute('aria-pressed',b.dataset.t==t)}
 for(const b of $('themes').children)b.onclick=()=>{store.set('theme',b.dataset.t);setTheme()}
 night.onchange=setTheme;setTheme()
@@ -228,12 +235,14 @@ if(!CSS.supports('field-sizing','content')){const x=$('text'),grow=()=>{x.style.
 // What the engine is doing
 // S is the latest news from the program: loaded models, the current download, errors. D is the list of
 // models. The page asks for S again and again (poll) and redraws what depends on it (status).
-let S={},D={models:[],disk:[],tasks:[]},problem='',timer,dropped=false
+let S={},D={models:[],disk:[],tasks:[]},problem='',timer,dropped=false,seen=0
 // The model this page talks to. Another device may be using a different one.
 let own=null
+// All models in memory, the most recently used one first.
 const loaded=()=>S.loaded||[]
 // The same version of the same model?
 const same=(a,b)=>a&&b&&a.id==b.id&&a.quant==b.quant
+// Numbers for people: 75 becomes "1 min", and 12345 becomes "12,345".
 const secs=n=>n<60?Math.max(1,Math.round(n))+' s':n<3600?Math.round(n/60)+' min':(n/3600).toFixed(1)+' h',count=n=>Math.round(n).toLocaleString('en-US')
 // When the present step began, and for downloads how much was there by then.
 let step={}
@@ -242,13 +251,17 @@ function timed(){const j=S.job,key=j?j.phase+j.id+j.quant:'';if(key!=step.key){i
 if(!j)return'';const t=(Date.now()-step.at)/1000,usual=+store.get('took:'+step.model)
 if(j.total){const rate=(S.done-step.had)/t,left=(j.total-S.done)/rate;return'· '+Math.min(100,Math.round(S.done*100/j.total))+'%'+(t>3&&rate>1e4?` · ${(rate/1e6).toFixed(rate<1e7?1:0)} MB/s · about ${secs(left)} left`:'')}
 return t<1?'':'· '+secs(t)+(j.phase=='loading'&&usual>=3?t<usual*1.5?` of about ${secs(usual)}`:', longer than usual':'')}
-// Asks for news every 4 seconds, or every 0.7 seconds while something is being prepared.
+// Asks for news every 4 seconds, every 0.7 seconds while something is being prepared, and every 30 while
+// the window is minimised or the tab is hidden.
 async function poll(){clearTimeout(timer);const was=S;let live=true
 try{S=await api('state');S.running=loaded().find(m=>same(m,own))||S.running}catch{live=false;S={}}
 if(S.error)problem=S.error
 if(was.job?.speech&&live&&!S.job&&!S.error&&!dropped)note('Voice typing is ready. Press the microphone and speak.')
 status(live);if(was.job&&!S.job||!same(was.running,S.running))await load()
-timer=setTimeout(poll,S.job?700:4000)}
+// Waiting for memory: look again, unless the user is reading the Models page.
+else if(live&&stuck()&&!document.hidden&&location.hash!='#models'&&Date.now()-seen>7000)try{seen=Date.now();D.disk=await api('disk');if(usable().length)await load();else status()}catch{}
+clearTimeout(timer);timer=setTimeout(poll,S.job?700:document.hidden?30000:4000)}
+addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})
 // Brings the page in line with S: which buttons work, what the bar says, the text of an empty chat.
 function status(live=true){const j=S.job,newer=j&&!j.speech,r=S.running
 $('job').hidden=!j&&!problem&&live;$('bar').hidden=!j;$('jobtext').className=j?'':'bad'
@@ -256,16 +269,19 @@ const time=live?timed():'';$('jobtime').textContent=time;$('jobtime').setAttribu
 const says=!live?'Lost contact with the app. Start it again in the terminal.':j?({preparing:'Getting ready: ',downloading:`Downloading ${gb(j.total)}: `,loading:'Loading into memory: ',measuring:'Measuring speed: '}[j.phase]+short(j.id)+ver(j.quant)):problem;if($('jobtext').textContent!=says)$('jobtext').textContent=says
 j?.total?$('bar').value=S.done/j.total:$('bar').removeAttribute('value')
 $('jobstop').hidden=!live;$('jobstop').textContent=j?'Cancel':'Dismiss'
-const ready=!!r||smart&&usable().length>0
+const rests=!r&&!smart&&S.rest&&usable().some(m=>same(m,S.rest)),ready=!!r||smart&&usable().length>0||rests
 $('clear').hidden=!chat.length;$('savechat').disabled=!chat.length||!!busy;$('compact').disabled=!chat.length||!!busy||waiting||!!j||!ready;$('kicker').classList.toggle('on',!!r);$('unload').hidden=!r
+// Changes a text only if it is different, so that screen readers do not repeat it.
 const put=(id,t)=>{if($(id).textContent!=t)$(id).textContent=t}
-put('name',newer?short(j.id):r?short(r.id):'No active model');put('about',newer?({downloading:'is downloading',loading:'is loading into memory',measuring:'is loaded, measuring its speed'}[j.phase]||'is getting ready')+' '+time:r?`is active · ${Math.round(r.speed)} tokens/s${chat.length?'':` · remembers about ${Math.round(r.context*.75/100)*100} words`}${loaded().length>1?` · ${loaded().length-1} more loaded`:''}`:smart&&usable().length?'· Smart starts one when you write':'· Choose one to start')
+put('name',newer?short(j.id):r?short(r.id):rests?short(S.rest.id):'No active model');put('about',newer?({downloading:'is downloading',loading:'is loading into memory',measuring:'is loaded, measuring its speed'}[j.phase]||'is getting ready')+' '+time:r?`is active · ${Math.round(r.speed)} tokens/s${chat.length?'':` · remembers about ${Math.round(r.context*.75/100)*100} words`}${loaded().length>1?` · ${loaded().length-1} more loaded`:''}`:rests?'is paused to free memory · Loads when you write':smart&&usable().length?'· Smart starts one when you write':stuck()?'· '+short(stuck().id)+' '+lacking(stuck()):'· Choose one to start')
 meter();drawOn();$('empty').hidden=chat.length>0;$('pick').hidden=!!r||!!j
 $('emptytitle').textContent=r?'Ready to chat':j?'Your model is on its way':'Choose a model to start'
 $('emptytext').textContent=r?'Everything you write stays on this computer.':waiting?'Your message goes out by itself as soon as it is ready.':j?'You can keep looking at other models meanwhile.':'See which models run well on this computer, then pick one.'
 $('attach').disabled=$('skills').disabled=$('on').disabled=!ready||waiting;$('mic').disabled=!ready||waiting||!!j||$('mic').className.includes('wait');$('text').disabled=!ready;$('go').disabled=(!ready||waiting||!!j)&&!busy
-$('modelname').textContent=smart?'Smart':r?short(r.id):'Select model';$('model').disabled=!!busy||waiting||!!j
-if(!r&&!j&&ready){$('emptytitle').textContent='What can I help with?';$('emptytext').textContent='Smart picks one of your downloaded models for each message. Or choose one below.';$('pick').hidden=true}
+$('modelname').textContent=smart?'Smart':r?short(r.id):rests?short(S.rest.id):'Select model';$('model').disabled=!!busy||waiting||!!j
+if(!r&&!j&&ready){$('emptytitle').textContent='What can I help with?';$('emptytext').textContent=rests?'Your model loads again when you write.':'Smart picks one of your downloaded models for each message. Or choose one below.';$('pick').hidden=true}
+const s=stuck();$('pick').textContent=s?'Choose another model':'Select model'
+if(s){$('emptytitle').textContent=s.big?'This model is too big for this computer':'Not enough free memory';$('emptytext').textContent=short(s.id)+' '+lacking(s)+'. '+(s.big?'Choose a smaller one.':`Close ${s.short?'programs or browser tabs you don\'t need':'games or other programs that use the graphics card'}. MyAI checks again every few seconds. Or choose a smaller model.`)}
 const p=projectOf(chat.project);if(p&&ready&&!j)$('emptytext').textContent='New chat in “'+p.name+'”. '+$('emptytext').textContent}
 $('jobstop').onclick=async()=>{problem='';dropped=true;if(S.job)await api('cancel',{}).catch(()=>{});status();poll()}
 $('unload').onclick=()=>during($('unload'),'Stopping…',async()=>{busy?.abort();await api('stop',S.running?{id:S.running.id,quant:S.running.quant}:{}).catch(e=>problem=e.message);await poll()})
@@ -274,8 +290,14 @@ $('unload').onclick=()=>during($('unload'),'Stopping…',async()=>{busy?.abort()
 // Smart picks a model for each message. It guesses the task from words in the message (SIGNS), then takes the
 // downloaded model with the best score for that task.
 let smart=store.get('smart')!='',waiting=false
+// Switches Smart on or off and remembers it.
 const setSmart=on=>{smart=on;store.set('smart',on?'1':'')}
+// Downloaded models that fit in the memory that is free now.
 const usable=()=>D.disk.filter(m=>!m.problem)
+// Why a downloaded model cannot start now. "short" is how many GB must be freed, 0 if it is the graphics card's memory.
+const lacking=m=>m.big?'needs more memory than this computer has':m.short?`needs about ${m.short} GB more free memory`:'needs more free graphics memory'
+// Models are here, but none fits at the moment. Returns the one that comes closest.
+const stuck=()=>S.running||S.job||!D.disk.length||usable().length?null:D.disk.toSorted((a,b)=>a.big-b.big||(a.short||0)-(b.short||0)||b.size-a.size)[0]
 // How well a model suits a task: its tests, plus something for a speciality. Untested counts as weak.
 const suits=(m,t)=>{const s=[m.quality,m.skills[t]].filter(x=>x!=null);return(s.length?s.reduce((a,b)=>a+b)/s.length:30)+(m.tasks[0]==t?15:m.tasks.includes(t)?8:0)}
 // The best model for a task; the larger one if two are equal.
@@ -308,10 +330,12 @@ let room=null
 // The model menu: Smart, every downloaded model with a box to keep it loaded, and a set that works well
 // together.
 function drawMenu(){const box=$('menu'),disk=usable(),wait=!!S.job
+// One line of the menu. `on` marks the choice in use, `go` runs when it is pressed.
 const item=(name,info,on,go)=>{const b=el('button',name);b.type='button';b.append(...info.filter(Boolean).map(t=>el('small',t)));b.setAttribute('aria-pressed',on);b.disabled=wait;b.onclick=()=>{box.hidePopover();go()};return b}
+// Choosing a model by hand also switches Smart off.
 const pick=m=>()=>{if(same(m,S.running)){setSmart(false);status()}else use({...m,chosen:true})}
 box.replaceChildren(item('Smart',[!disk.length?'Download a model first':loaded().length>1?'Picks the best loaded model for each message':'Picks a downloaded model for each message'],smart,()=>{setSmart(true);status()}))
-if(!disk.length){box.firstChild.disabled=true;const a=el('a','Find a model to download');a.href='#models';a.onclick=()=>box.hidePopover();box.append(a);return}
+if(!disk.length){box.firstChild.disabled=true;if(D.disk.length)box.firstChild.lastChild.textContent='None of your models fits at the moment';for(const m of D.disk){const b=item(short(m.id),[lacking(m)[0].toUpperCase()+lacking(m).slice(1)],false,()=>{});b.disabled=true;box.append(b)}const a=el('a',D.disk.length?'Find a smaller model':'Find a model to download');a.href='#models';a.onclick=()=>box.hidePopover();box.append(a);return}
 for(const m of disk){const l=loaded().find(x=>same(x,m)),x=room?.models.find(x=>same(x,m)),row=el('div',null,'pick')
 row.append(item(short(m.id),['Best at '+m.tasks[0].toLowerCase()+' · about '+Math.round(l?.speed||x?.speed||m.speed)+' tokens/s',l?'Loaded · uses '+takes(l):x?.keep&&disk.length>1?'Cannot be kept loaded too: '+x.keep:x?.gpu!=null?'Would use about '+takes(x):''],!smart&&same(m,S.running),pick(m)))
 if(disk.length>1){const c=el('label',null,'hold'),i=el('input');i.type='checkbox';i.checked=!!l?.kept;i.disabled=wait||!l?.kept&&(!room||!!x?.keep);i.setAttribute('aria-label','Keep '+short(m.id)+' loaded');i.onchange=()=>hold([m],i.checked);c.append(i,'Keep loaded');row.append(c)}
@@ -336,12 +360,16 @@ function place(box,by,left){const r=by.getBoundingClientRect(),wide=document.doc
 addEventListener('resize',menuAt);visualViewport?.addEventListener('resize',()=>requestAnimationFrame(menuAt))
 // Starts a model. If files are missing, the program answers with a list of them, and the user is asked first.
 async function use(m,agreed=0,images=false,folder){problem='';own={id:m.id,quant:m.quant}
-try{const v=await api('start',{id:m.id,quant:m.quant,agreed,images,folder,smart:waiting})
+try{const v=await api('start',{id:m.id,quant:m.quant,agreed,images,folder,smart:waiting&&smart})
 if(v.ask){ask(m,v.ask,images);return}
 // A model chosen by hand switches Smart off, but not before it starts: "Not now" changes nothing.
 if(m.chosen)setSmart(false)
-$('ask').close();location.hash='chat'}catch(e){if($('ask').open){$('askbad').textContent=e.message;return}problem=e.message}
+$('ask').close();location.hash='chat'}catch(e){if($('ask').open){$('askbad').textContent=e.message;return}
+// Something else took the memory since the page last looked.
+const full=/^needs [\d.]+ GB/.test(e.message);problem=full?short(m.id)+' does not fit in the memory that is free now. Close programs you don\'t need, then try again.':e.message;if(full)await load()}
 await poll();if(problem)scrollTo(0,0)}
+// Loads the model again that was unloaded because nobody used it.
+async function wake(images){const m=S.rest;if(S.running||!m||S.job)return;waiting=true;try{status();await use(m,0,images||m.images);while(S.job)await new Promise(r=>setTimeout(r,200))}finally{waiting=false;status()}}
 // The window that asks before a download. `go` runs if the user agrees.
 function ask(m,a,images,go=(need,folder)=>use(m,need,images,folder),title){const d=$('ask');$('asktitle').textContent=title||(images?`Let ${short(m.id)} read images?`:'Download '+short(m.id)+'?')
 $('askfiles').replaceChildren(...a.files.map(([n,b,from])=>{const l=el('li',n);l.append(el('small',gb(b)+' from '+from));return l}))
@@ -350,11 +378,13 @@ $('askyes').textContent='Download '+gb(a.need);$('askplace').hidden=!a.folder;$(
 $('askhint').textContent=a.first?'Choose where to keep your models. Later downloads will go to the same place.':'The same place as last time. You can change it for this and later downloads.'
 $('askinfo').textContent+=` ${a.free.toFixed(0)} GB free there now.`
 $('askyes').onclick=async()=>{$('askyes').disabled=true;$('askbad').textContent='';await go(a.need,a.folder?$('askpath').value:undefined);$('askyes').disabled=false};$('askyes').disabled=false;if(!d.open)d.showModal()}
+// A Browse button: opens the system's folder window and puts the answer in `input`.
 const browseTo=(button,input,bad)=>async()=>{$(button).disabled=true;try{const v=await api('chats/browse',{});if(v.path)$(input).value=v.path}catch(e){$(bad).textContent=e.message}$(button).disabled=false}
 $('askbrowse').onclick=browseTo('askbrowse','askpath','askbad')
 $('askno').onclick=()=>$('ask').close()
 // "a, b and c".
 const listed=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1)
+// Is this model downloaded, in this version?
 const onDisk=x=>D.disk.some(d=>same(d,x))
 // Two options side by side: the most accurate, and a faster one.
 function drawPick(){const all=pickNow||[];$('pickhead').textContent='Recommended'+(wants.length?' for '+listed(wants.map(t=>t.toLowerCase())):'')
@@ -364,7 +394,8 @@ function card(x,first){const box=el('article',null,'card'),head=el('div'),many=x
 head.append(el('div',{Accurate:'Most accurate',Faster:'Faster',Second:'Also good'}[x.kind],'label'),el('h3',x.members.map(m=>short(m.id)).join(' + ')))
 const dl=el('dl'),stat=(k,v,unit)=>{const d=el('div'),n=el('dd',v);n.append(el('span',' '+unit));d.append(el('dt',k),n);dl.append(d)}
 stat('Accuracy',about+Math.round(x.accuracy),'of 100');stat('Speed','~'+Math.round(x.speed),'tokens/s')
-box.append(head,dl,el('p',x.scores.map(v=>v.task+' '+(v.score?(v.tested?'':'~')+Math.round(v.score):v.task=='Images'?'no':'not tested')).join(' · ')))
+const pace=uses(x.speed)
+box.append(head,dl,el('p',x.scores.map(v=>v.task+' '+(v.score?(v.tested?'':'~')+Math.round(v.score):v.task=='Images'?'no':'not tested')).join(' · ')),el('p','Fast enough for: '+pace[0].toLowerCase()+(pace[1]?' · '+pace[1]:'')))
 if(first){const d=Math.round(first.accuracy)-Math.round(x.accuracy),n=x.speed/first.speed;box.append(el('p',(n>=1.15?n.toFixed(1)+' times as fast as the first option':n>.87?'About as fast as the first option':'Slower than the first option')+(d>0?', '+d+(d==1?' point':' points')+' less accurate.':', about as accurate.')))}
 if(many){const list=el('ul');for(const m of x.members){const l=el('li',short(m.id));l.append(el('small','For '+listed(jobs(m))+' · ~'+Math.round(m.plan.speed[1])+' tokens/s'));list.append(l)}box.append(list)}
 const need=x.members.filter(m=>!onDisk(m)),foot=el('div',null,'foot'),memory=x.members.reduce((n,m)=>n+m.plan.memory,0)
@@ -372,6 +403,7 @@ let b;if(many){b=el('button',need.length?'Get these '+x.members.length:'Load tog
 foot.append(el('small',(need.length?gb(need.reduce((n,m)=>n+m.bytes,0))+' download':'Downloaded')+' · '+memory.toFixed(1)+' GB memory'),b);box.append(foot);return box}
 // Asks before each download, then keeps the models loaded next to each other.
 async function gather(list){problem='';for(const m of list){if(loaded().some(l=>l.kept&&same(l,m)&&(l.images||!m.images)))continue
+// The first call only asks. If something must be downloaded, the answer lists it and the user decides.
 const go=(agreed,folder)=>api('start',{id:m.id,quant:m.quant,keep:true,images:m.images,agreed,folder});try{const v=await go(0)
 if(v.ask){const yes=await new Promise(done=>{const d=$('ask'),shut=()=>done(false);d.addEventListener('close',shut,{once:true})
 ask(m,v.ask,false,async(need,folder)=>{try{await go(need,folder);d.removeEventListener('close',shut);d.close();done(true)}catch(e){$('askbad').textContent=e.message}})});if(!yes)return}
@@ -394,6 +426,7 @@ chat.on=(store.get('chatskills')||'').split(',').filter(Boolean);chat.project=st
 function inline(to,text){for(const p of text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/)){let m
 if(/^`.+`$/.test(p))to.append(el('code',p.slice(1,-1)));else if(/^\*\*.+\*\*$/.test(p))to.append(el('b',p.slice(2,-2)))
 else if(m=p.match(/^\[(.+)\]\((https?:.+)\)$/)){const a=el('a',m[1]);a.href=m[2];a.target='_blank';a.rel='noopener noreferrer';to.append(a)}else to.append(p)}return to}
+// Text between ``` marks is code and stays as it is. The rest becomes paragraphs, lists and tables.
 function md(text){const out=document.createDocumentFragment();text.split(/^ *```/m).forEach((part,i)=>{
 if(i%2){const p=el('pre');p.append(el('code',part.replace(/^[^\n]*\n?/,'').replace(/\n$/,'')));out.append(p);return}
 let list,table,para
@@ -433,25 +466,32 @@ if(l.phase=='write')return['Writing',`· ${count(u.wrote-(u.thought||0))} tokens
 if(!l.total)return[l.asked,time+quiet]
 const fresh=l.total-l.cache,rate=+store.get('reads:'+l.model),need=rate?fresh/rate:0,pct=l.read>l.cache&&l.read<l.total?` · ${Math.round(100*(l.read-l.cache)/fresh)}%`:''
 return[l.asked,`· ${count(fresh)} tokens${l.cache?' new to it':''}${pct}${time}${need>=3&&t<need*1.5?` of about ${secs(need)}`:''}`+(need&&t<need*3?'':quiet)]}
+// For screen readers: says what the model is doing. Nothing of it is visible.
 const tellPhase=t=>$('said').textContent=t
 // Asks the same again, without the answer that went wrong.
-function again(m){if(busy||waiting||S.job||chat.at(-1)!==m)return;if(!S.running)return tell('No model is loaded. Choose one first.');const u=chat.at(-2);chat.splice(-2);$('log').lastChild.remove();$('log').lastChild.remove();send(u.content,u.images||[],u.files||[],short(S.running.id),[],null,u.skill)}
+async function again(m){if(busy||waiting||S.job||chat.at(-1)!==m)return;if(!S.running&&S.rest){await wake();if(chat.at(-1)!==m)return}if(!S.running)return tell('No model is loaded. Choose one first.');const u=chat.at(-2);chat.splice(-2);$('log').lastChild.remove();$('log').lastChild.remove();send(u.content,u.images||[],u.files||[],short(S.running.id),[],null,u.skill)}
+// Draws a message at the end of the chat.
 const add=m=>{const b=el('div');fill(b,m);$('log').append(b);return b}
+// A picture the user sent.
 const shot=src=>{const i=el('img');i.src=src;i.alt='Image you sent';return i}
 // Pictures can fill the browser's storage; then only the words are kept.
 // Keeps the open chat in the browser, so that a reload does not lose it.
-const save=()=>{store.set('chatskills',chat.on.join());store.set('chatproject',chat.project);try{localStorage.setItem('chat',JSON.stringify(chat))}catch{store.set('chat',JSON.stringify(chat.map(({images,...m})=>images?.length?{...m,content:m.content||'(image)'}:m)))}}
+const save=()=>{store.set('chatskills',chat.on.join());store.set('chatproject',chat.project);store.set('chatcut','');try{localStorage.setItem('chat',JSON.stringify(chat))}catch{store.set('chatcut','1');store.set('chat',JSON.stringify(chat.map(({images,...m})=>images?.length?{...m,content:m.content||'(image)'}:m)))}}
 
 // History and saved chats
 // Names a chat after the time it was started, plus a few random letters.
 const newId=()=>{const d=new Date,p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-${Math.random().toString(36).slice(2,6).padEnd(4,'0')}`}
 let chatId=store.get('chatid')||newId()
+// Notes which chat is open, so that the next start opens it again.
 const setId=id=>{chatId=id;store.set('chatid',id)}
 setId(chatId)
 // A chat in the form in which it is stored. Its title is the beginning of the first message.
 const record=(id,list)=>({id,skills:list.on||[],project:list.project||'',title:(list.find(m=>m.role=='user'&&m.content)?.content||list[0]?.files?.[0]?.name||list[0]?.skill&&'/'+list[0].skill.name||'Image chat').replace(/\s+/g,' ').slice(0,80),messages:list.map(({role,content,think,by,error,images,files,used,skill})=>({role,content,used:used||null,skill:skill||null,think:think||'',by:by||'',error:error||'',images:images||[],files:files||[]}))})
+// The round button is Send, or Stop while an answer is being written.
 const goes=t=>{$('go').title=t;$('go').setAttribute('aria-label',t);$('go').classList.toggle('busy',t=='Stop')}
+// The small line under the message box.
 const note=t=>$('savednote').textContent=t
+// Deleted chats. An answer that ends later must not save its chat again.
 const gone=new Set
 // Saves a chat to the history on the computer.
 async function keep(id,list){if(gone.has(id))return;try{await api('chats/keep',record(id,list));await drawHistory()}catch(e){note('This chat could not be added to the history: '+e.message)}}
@@ -468,7 +508,9 @@ const small=matchMedia('(max-width:960px)')
 // Opens or minimizes the history panel.
 function fold(open){document.body.classList.toggle('open',open);$('fold').setAttribute('aria-expanded',open);$('fold').title=open?'Minimize history':'Show history';$('fold').setAttribute('aria-label',$('fold').title);if(!small.matches)store.set('side',open?'':'0')}
 const unfolded=()=>document.body.classList.contains('open')
+// On small screens the panel covers the chat, so it goes away after a choice.
 const tuck=()=>{if(small.matches&&unfolded())fold(false)}
+// Opens the panel or not, as the user left it.
 const settle=()=>{const o=!small.matches&&store.get('side')!='0';fold(o)}
 small.onchange=settle;settle()
 $('fold').onclick=()=>fold(!unfolded())
@@ -476,6 +518,7 @@ $('past').onclick=()=>{fold(true);$('fold').focus()}
 $('fresh').onclick=()=>{tuck();$('clear').click()}
 addEventListener('keydown',e=>{if(e.key=='Escape'&&small.matches&&unfolded()&&!document.querySelector('dialog[open]')){fold(false);($('past').offsetParent?$('past'):$('fold')).focus()}})
 addEventListener('click',e=>{if(!e.target.closest('#side,#past,dialog')&&e.target.isConnected)tuck()})
+// Highlights the open chat in the history.
 const mark=()=>{for(const b of $('chats').querySelectorAll('.go'))b.dataset.id==chatId?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
 let sought=0
 $('find').oninput=()=>{clearTimeout(sought);sought=setTimeout(drawHistory,200)}
@@ -489,9 +532,11 @@ b.onclick=async()=>{tuck();if(c.id==chatId)return;try{const v=await api('chats/o
 x.innerHTML='<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.6L14 6"/></svg>';x.title='Delete';x.setAttribute('aria-label','Delete '+c.title);x.onclick=()=>sure('Delete this chat?',`"${c.title}" will be removed from the history for good.${c.saved?' The exported copy stays.':''}${c.notes?' Its notes (.md) stay too.':''}`,async()=>{gone.add(c.id);try{await api('chats/delete',{id:c.id});if(c.id==chatId)showChat(newId(),[])}catch(e){gone.delete(c.id);note(e.message)}drawHistory()})
 l.append(b,x);return l}));if(!v.chats.length){const l=el('li');l.append(el('p',q?'No chat matches.':view?'Chats you start now belong to this project.':'Your chats will appear here.'));$('chats').append(l)}mark()}
 $('savechat').onclick=async()=>{$('settings').close();try{note('Exported to '+(await api('chats/save',record(chatId,chat))).saved);used('export chat');drawHistory()}catch(e){note('Not exported: '+e.message)}}
+// Shows what went wrong in the Settings window.
 const wrong=e=>$('settingsbad').textContent=e.message
 // Fills in the Settings window.
-async function places(){$('settingsbad').textContent='';try{const v=await api('settings');$('folder').textContent=v.chats;$('modelfolder').textContent=v.models;$('speech').hidden=!v.speech;if(!away)tabletIs(await api('tablet'))}catch(e){wrong(e)}}
+async function places(){$('settingsbad').textContent='';try{const v=await api('settings');$('folder').textContent=v.chats;$('modelfolder').textContent=v.models;$('speech').hidden=!v.speech;$('rest').checked=v.rest;if(!away)tabletIs(await api('tablet'))}catch(e){wrong(e)}}
+// Fills in the part of Settings about tablets.
 function tabletIs(v){$('tablet').checked=v.on;$('tabletinfo').hidden=!v.on;$('tabletat').textContent=v.address||'';$('tabletcode').textContent=v.on?v.code||'Too many wrong codes. Switch this off and on.':''}
 $('tablet').onchange=async()=>{const on=$('tablet').checked;$('settingsbad').textContent='';try{tabletIs(await api('tablet',{on}))}catch(e){tabletIs({on:false});wrong(e)}}
 // Chats may have been written on another device meanwhile.
@@ -502,6 +547,7 @@ $('showfolder').onclick=()=>api('chats/show',{}).catch(wrong)
 $('showmodels').onclick=()=>api('models/show',{}).catch(wrong)
 // One dialog for both folders.
 let moving='chats'
+// Opens it for `what`: chats or models.
 function where(what,title,text,now){moving=what;$('wheretitle').textContent=title;$('wheretext').textContent=text;$('path').value=now;$('pathbad').textContent='';$('where').showModal()}
 $('changemodels').onclick=()=>where('models','Folder for your models','New downloads go here. Models you already have stay where they are and keep working.',$('modelfolder').textContent)
 $('change').onclick=()=>where('chats','Folder for your chats','New and exported chats go here, and History shows the chats in this folder. Chats already in the old folder stay there.',$('folder').textContent)
@@ -512,12 +558,26 @@ $('pathok').onclick=async()=>{try{await api(moving+'/folder',{path:$('path').val
 // Attachments: pictures are sent as pictures, documents as their text
 // `items` are the files waiting in the message box.
 let items=[]
+// The message that is not sent yet stays when MyAI closes, for example for an update. Its files can be too
+// large for the browser's simple storage, so they go into its database.
+const drawer=(mode,go)=>new Promise((ok,no)=>{const o=indexedDB.open('myai',1);o.onerror=()=>no(o.error);o.onupgradeneeded=()=>o.result.createObjectStore('draft')
+o.onsuccess=()=>{const d=o.result,t=d.transaction('draft',mode),r=go(t.objectStore('draft'));t.oncomplete=()=>{d.close();ok(r.result)};t.onerror=t.onabort=()=>{d.close();no(t.error)}}})
+let restored=false
+// Saves what is in the message box. `files` means the attachments changed too. Before `undraft` has run there is
+// nothing of value here, and saving would wipe the old message.
+function draft(files){if(!restored)return;store.set('draft',$('text').value);if(files){const ready=items.filter(f=>!f.wait).map(f=>({...f}));return drawer('readwrite',s=>s.put(ready,'files')).catch(()=>{})}}
+// Puts back the message from last time, with its files.
+async function undraft(){$('text').value=store.get('draft')||'';$('text').dispatchEvent(new Event('input'));const old=await drawer('readonly',s=>s.get('files')).catch(()=>null);restored=true;if(old?.length){items=[...old,...items];drawItems()}}
+$('text').addEventListener('input',()=>draft());addEventListener('pagehide',()=>draft())
+// The line under the attachments.
 const tell=t=>$('filenote').textContent=t
+// PDF, DOCX and so on, from the end of the file's name.
 const typeOf=name=>/\.\w{1,5}$/.test(name)?name.split('.').pop().toUpperCase():'File'
 // The small preview of a file.
 function tile(f){const b=el('div','','tile');b.title=f.name;if(f.image)b.append(Object.assign(el('img'),{src:f.image,alt:''}));else{const p=el('div',(f.text||'').slice(0,500),'page'+(f.wait?' wait':''));p.setAttribute('aria-hidden','true');b.append(p)}
 b.append(el('b',f.name),el('small',f.wait?'Reading…':f.part&&f.part<100?typeOf(f.name)+` · first ${f.part}% read`:typeOf(f.name)+(f.info?' · '+f.info:'')));return b}
-function drawItems(){const parts=S.running&&!waiting?fitting(items.filter(f=>f.text),S.running.context-2000):[]
+// Draws the attachments. If they are too long for the model, each shows how much of it will be read.
+function drawItems(){draft(true);const parts=S.running&&!waiting?fitting(items.filter(f=>f.text),S.running.context-2000):[]
 $('shots').replaceChildren(...items.map(f=>{const p=parts.find(x=>x.name==f.name&&x.whole==f.text),b=tile(p&&p.part<100?{...f,part:p.part}:f),x=el('button');x.type='button';x.setAttribute('aria-label','Remove '+f.name);x.onclick=()=>{items=items.filter(o=>o!=f);tell('');drawItems();$('text').focus()};b.append(x);return b}))}
 // Roughly how much of the model's memory a text fills. Digits and signs take far more than words.
 const cost=t=>{const n=r=>(t.match(r)||[]).length;return n(/[a-z ]/gi)*.23+n(/[^a-z ]/gi)}
@@ -528,8 +588,11 @@ out.set(f,{name:f.name,info:f.info,text,part:k<1?Math.max(1,Math.min(99,Math.rou
 return files.map(f=>out.get(f))}
 // Large photos would fill the model's memory, so they are made smaller first.
 async function shrink(file){const p=await createImageBitmap(file),k=Math.min(1,1024/Math.max(p.width,p.height)),c=el('canvas');c.width=Math.max(1,Math.round(p.width*k));c.height=Math.max(1,Math.round(p.height*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(p,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.88)}
+// The file as letters and digits, the form in which it goes to the program.
 const base64=file=>new Promise((ok,no)=>{const r=new FileReader;r.onload=()=>ok(r.result.split(',')[1]||'');r.onerror=()=>no(Error('it could not be opened'));r.readAsDataURL(file)})
+// SVG is a drawing written as text, so it is read like a document.
 const isPicture=f=>f.type.startsWith('image/')&&f.type!='image/svg+xml'
+// Why a picture cannot be sent, or nothing if it can.
 const noEyes=()=>smart?usable().some(m=>m.sees)?'':'None of your downloaded models can read images. Models that can are under Models, Images.':S.running?.sees?'':short(S.running?.id||'This model')+' cannot read images. Choose Smart or another model.'
 // The extra file for images is offered as soon as one is added.
 const openEyes=()=>{if(!smart&&S.running?.sees&&!S.running.images&&!S.job)use(S.running,0,true)}
@@ -554,9 +617,10 @@ addEventListener('dragleave',e=>{if(!e.relatedTarget)$('field').classList.remove
 addEventListener('drop',e=>{if(!dragged(e))return;e.preventDefault();$('field').classList.remove('over');if(!$('page-chat').hidden&&!$('attach').disabled)take([...e.dataTransfer.files])})
 // The skill goes along with the message, so that follow-ups still know it and the engine need not read it again.
 const guide=m=>{if(!m.skill)return'';const t=m.skill.text;return'These instructions are for this message only:\n<instructions>\n'+t.replaceAll('$ARGUMENTS',()=>m.content)+'\n</instructions>\n\n'}
-// Skills that stay on go first, as standing orders. Being the same each time, they are read only once.
 const projectOf=id=>projects.find(p=>p.id==id)
+// Skills that are on in a chat: its project's and its own.
 const active=(c=chat)=>{const names=new Set([...projectOf(c.project)?.skills||[],...c.on]);return skills.filter(k=>names.has(k.name))}
+// Skills that stay on go first, as standing orders. Being the same each time, they are read only once.
 const orders=(c=chat)=>{const a=active(c);return a.length?'The user has switched on these instructions for the whole chat. Follow each of them whenever it fits the message.\n\n'+a.map(k=>`<instructions name="${k.name}">\n${k.text.replaceAll('$ARGUMENTS',"the user's message")}\n</instructions>`).join('\n\n'):''}
 // What the model really gets for a message: skill, documents, then the text.
 const words=m=>guide(m)+(m.files||[]).map(f=>`<file name="${f.name}">\n${f.text}\n</file>${f.part<100?'\n(Only the first part of this file fits here.)':''}\n\n`).join('')+m.content
@@ -568,14 +632,19 @@ const words=m=>guide(m)+(m.files||[]).map(f=>`<file name="${f.name}">\n${f.text}
 async function send(text,images,files,by,past=[],parts,skill){const mine=chat,id=chatId;chat.push({role:'user',content:text,...skill&&{skill},...aside.wrote&&{used:asides()},...images.length&&{images},...files.length&&{files}});add(chat.at(-1));used('chat',$('think').checked&&'deep thinking',skill&&'skills',images.length&&'images',files.length&&'documents')
 const sees=S.running.images,from=since(chat),last=chat.length-1,first=chat.findIndex((m,i)=>i>from&&m.role=='user')
 if(past.length)by+=' · looked back at '+[...new Set(past.map(p=>p.own?'earlier messages':`"${p.title.slice(0,40)}"`))].join(', ')
+// A message with what belongs in front of it: the notes of a compacted chat, or parts of earlier chats.
 const given=(m,i)=>(from>=0&&i==first?'Notes on our conversation so far:\n'+chat[from].content+'\n\n---\n\n':'')+(past.length&&i==last?'These parts of earlier conversations may help. Ignore them if they do not.\n'+past.map(p=>'<earlier>\n'+p.text+'\n</earlier>').join('\n')+'\n\n---\n\n':'')+words(m)
 const history=chat.map((m,i)=>({...m,content:given(m,i)})).slice(from+1).filter(m=>m.content||sees&&m.images?.length).map(({role,content,images})=>({role,content:sees&&images?.length?[...images.map(url=>({type:'image_url',image_url:{url}})),...content?[{type:'text',text:content}]:[]]:content})).reduce((a,m)=>{const l=a.at(-1);if(l?.role=='assistant'&&m.role=='assistant')l.content+='\n\n'+m.content;else a.push(m);return a},orders()?[{role:'system',content:orders()}]:[])
 busy=new AbortController;goes('Stop');note('');for(const[k,part]of(parts||[null]).entries()){const to=part?.m||S.running
 const m={role:'assistant',content:'',think:'',by:part?short(to.id)+` · part ${k+1} of ${parts.length}, chosen for ${listed([...part.kinds].map(x=>x.toLowerCase()))}`:by,live:{phase:'read',asked:images.length?'Reading the image':'Reading your message',since:Date.now(),heard:Date.now(),cache:0,total:0,read:0,model:to.id+to.quant},used:{read:0,reused:0,wrote:0,thought:0,think:0,speed:0,...part&&{part:true}}};chat.push(m);const box=add(m)
 status();scrollTo(0,document.body.scrollHeight);let queued;const live=m.live,u=m.used
+// Moves on from reading to thinking to writing, and notes how long the thinking took.
 const phase=(p,said)=>{if(live.phase==p)return;if(live.phase=='think'){u.think=(Date.now()-live.since)/1000;u.thought=Math.max(0,u.wrote-1)}live.phase=p;live.since=Date.now();tellPhase(said)}
-tellPhase(live.asked);const tick=setInterval(()=>queued||=requestAnimationFrame(paint),500)
-const paint=()=>{queued=0;const low=innerHeight+scrollY>document.body.scrollHeight-80;fill(box,m);if(chat===mine)meter();if(low)scrollTo(0,document.body.scrollHeight)}
+tellPhase(live.asked);let next=0;const tick=setInterval(()=>{soon();if(!calm.matches)box.parts.now.classList.toggle('beat')},500)
+// About ten times per second at most, less often if drawing a long answer takes long, and not while nobody sees it.
+const soon=()=>{if(!document.hidden)queued||=setTimeout(paint,Math.max(0,next-performance.now()))}
+// Draws the answer so far. The page follows along only if the user is at the end of it.
+const paint=()=>{queued=0;const began=performance.now();const low=innerHeight+scrollY>document.body.scrollHeight-80;fill(box,m);if(chat===mine)meter();if(low)scrollTo(0,document.body.scrollHeight);const end=performance.now();next=end+Math.max(90,8*(end-began))}
 try{const r=await fetch('/api/chat',{method:'POST',body:JSON.stringify({id:to.id,quant:to.quant,messages:part?forPart(history,parts,k,mine):history,think:$('think').checked}),signal:busy.signal})
 if(!r.ok){const v=await r.json().catch(()=>({})),e=v.error?.message||v.error||'The model could not answer.';throw Error(/context/i.test(e)?'This chat is longer than the model can remember. Compact it or start a new chat.':e)}
 const reader=r.body.pipeThrough(new TextDecoderStream).getReader();let rest='',finished,cause
@@ -587,11 +656,11 @@ if(n?.predicted_n){u.wrote=n.predicted_n;if(n.predicted_n>4)u.speed=n.predicted_
 if(v.usage){u.read=v.usage.prompt_tokens;u.wrote=v.usage.completion_tokens;u.reused=v.usage.prompt_tokens_details?.cached_tokens??u.reused;if(n?.prompt_n>200)store.set('reads:'+live.model,Math.round(n.prompt_per_second))}
 if(d?.reasoning_content){m.think+=d.reasoning_content;phase('think','Thinking')}
 if(d?.content){m.content+=d.content;if(m.content.trim())phase('write','Writing the answer')}}
-queued||=requestAnimationFrame(paint)}
+soon()}
 if(!finished)throw Error('The answer was cut off because the model stopped.')
 if(cause=='length')m.error='The answer was cut off: this chat has filled the model\'s memory. Compact it or start a new chat.'}
 catch(e){m.error=e.name=='AbortError'?'Stopped.':e.message}
-clearInterval(tick);cancelAnimationFrame(queued);phase('done',m.error||'The answer is ready.');delete m.live;m.done=true;if(!u.read)delete m.used;if(chat===mine){paint();save()}
+clearInterval(tick);clearTimeout(queued);phase('done',m.error||'The answer is ready.');delete m.live;m.done=true;if(!u.read)delete m.used;if(chat===mine){paint();save()}
 // A part that went wrong would mislead the next one.
 if(m.error)break}
 busy=null;goes('Send');status();keep(id,mine);poll()}
@@ -609,11 +678,13 @@ const u=chat[n].used,rest=chat.slice(n+1).reduce((a,m)=>a+cost(words(m)),0);retu
 // The token count above the message box. It changes colour when the model's memory is more than 80% full.
 function meter(){const b=$('tokens'),r=S.running;b.hidden=!r||!chat.length;if(b.hidden)return;const[n,exact]=filled(),t=(exact?'':'~')+count(n)+' of '+count(r.context)+' tokens';if(b.textContent!=t)b.textContent=t
 b.style.setProperty('--full',Math.min(100,100*n/r.context)+'%');b.classList.toggle('high',n>r.context*.8);b.setAttribute('aria-label','Tokens used: '+t);if($('usage').matches(':popover-open'))drawUsage()}
+// The panel behind the token count.
 function drawUsage(){const r=S.running;if(!r)return;const[n,exact]=filled(),sum=k=>chat.reduce((a,m)=>a+(m.used?.[k]||0),0),list=rows=>{const d=el('dl');for(const[k,v]of rows)d.append(el('dt',k),el('dd',v));return d}
 const read=sum('read'),wrote=sum('wrote'),missing=chat.some(m=>m.role=='assistant'&&!m.used&&!m.error)
 $('usage').replaceChildren(el('h2',"In the model's memory now"),list([['This chat',(exact?'':'~')+count(n)],['Still free',count(Math.max(0,r.context-n))]]),el('h2','Used by this chat in total'),list([['Read',count(read)],['of that, remembered from before',count(sum('reused'))],['Written',count(wrote)],['of that, thinking',count(sum('thought'))],['Total',count(read+wrote)]]),
 el('p',(n>r.context*.6?'Compact chat frees memory and makes answers start sooner. ':'')+(missing?'Answers from before this count was added are not included. ':'')+'A token is about three quarters of a word. Tokens cost time here, not money.'));place($('usage'),$('tokens'))}
 $('usage').addEventListener('beforetoggle',e=>{if(e.newState=='open')drawUsage()})
+// Where the last compacting was. Messages before it are no longer sent to the model.
 const since=list=>list.findLastIndex(m=>m.role=='note')
 // Estimated tokens for a list of messages, counting an image as 700.
 function taken(list){const n=since(list);return(n<0?0:cost(list[n].content))+list.slice(n+1).reduce((n,m)=>n+cost(words(m))+700*(m.images?.length||0),0)}
@@ -624,7 +695,7 @@ let out='',cut=false;for(const l of(await r.text()).split('\n'))if(l.startsWith(
 return(cut&&out.includes('\n')?out.slice(0,out.lastIndexOf('\n')):out).trim()}
 const NOTES='Write notes that will replace the conversation above, so that it can go on without it. Keep what the user wants, decisions, facts, names, numbers, dates, file names, code that is still needed and open questions. Keep anything that happened only once, even if it seems small. Put the most recent and most important things first. Sum up things that are alike in one line instead of listing them one by one. Leave out greetings and repetition. Do not add anything that was not said. Answer only with short Markdown bullet points, 200 words at most.'
 // Turns the messages so far into notes. The messages stay in the chat and in the history; the model just no longer gets them.
-async function compact(){const mine=chat,id=chatId,n=since(mine);if(!S.running&&smart){const{model:m}=choose('',false,await roomFor());if(m){waiting=true;status();await use(m);while(S.job)await new Promise(r=>setTimeout(r,200));waiting=false;status()}}
+async function compact(){const mine=chat,id=chatId,n=since(mine);if(!S.running&&smart){const{model:m}=choose('',false,await roomFor());if(m){waiting=true;status();await use(m);while(S.job)await new Promise(r=>setTimeout(r,200));waiting=false;status()}}else await wake()
 if(!S.running||chat!==mine)return false
 const room=S.running.context
 // The last exchange stays as it is, so that the talk can go on naturally.
@@ -646,6 +717,7 @@ m.content=notes;m.by=`About ${Math.round(before/10)*10} tokens became ${Math.rou
 catch(e){note(e.name=='AbortError'?'Compacting was stopped. The chat is unchanged.':'Not compacted: '+e.message+'.')}
 busy=null;goes('Send');if(chat===mine){$('log').replaceChildren(...mine.map(m=>{const b=el('div');fill(b,m);return b}));save()}status();if(ok)await keep(id,mine);return ok}
 $('compact').onclick=()=>compact()
+$('rest').onchange=()=>api('rest',{on:$('rest').checked}).catch(e=>{$('rest').checked=!$('rest').checked;wrong(e)})
 $('recall').checked=store.get('recall')=='1';$('recall').onchange=()=>store.set('recall',$('recall').checked?'1':'')
 // Matching parts of compacted messages, and of other chats if wanted.
 async function recalled(text){const compacted=Math.max(0,since(chat)),others=$('recall').checked;if(!text||!compacted&&!others)return[]
@@ -661,12 +733,15 @@ if(!same(m,S.running)||seeing&&!S.running.images){waiting=true;status();await us
 // Not loaded: a question, a problem or a cancel. The message stays in the box.
 if(!same(m,S.running)||seeing&&!S.running.images)return}
 by=short(m.id)+(task=='General'?'':' · chosen for '+task.toLowerCase())}
+if(!smart)await wake(seeing)
 if(!S.running)return;by||=short(S.running.id)
 if(seeing&&!S.running.images){tell(noEyes());return openEyes()}
 const images=items.filter(f=>f.image).map(f=>f.image),docs=items.filter(f=>f.text)
 // Room for the answer is kept free.
 const standing=cost(orders());if(standing>S.running.context-2500)return tell(`The skills that are on need about ${count(standing)} tokens, more than ${short(S.running.id)} can take in. Switch some off.`)
 const guided=standing+(skill?cost(guide({skill,content:t})):0);if(guided>S.running.context-2500)return tell(`/${skill.name} needs about ${count(guided-standing)} tokens. That is more than ${short(S.running.id)} can take in. Shorten the skill or choose a model that remembers more.`)
+// What is left of the model's memory for past chats and documents. If that is too little, the chat is compacted
+// first.
 const free=()=>S.running.context-1800-taken(chat)-cost(t)-guided-700*images.length;if(free()<(docs.length?300*docs.length:0)&&taken(chat)>1000){const mine=chat;if(!await compact()||chat!==mine)return}
 const past=await recalled(t),room=free()-past.reduce((n,p)=>n+cost(p.text),0)
 if(docs.length&&room<300*docs.length)return tell('This chat has filled the model\'s memory, so these files do not fit. Compact this chat or start a new one.')
@@ -688,6 +763,7 @@ rows=[...list.map(k=>({name:'/'+k.name,info:k.description,cost:'~'+count(cost(k.
 at=Math.min(at,rows.length-1);const els=rows.map((r,i)=>{const d=el('div'),t=el('span',r.name);d.id='slash'+i;d.setAttribute('role','option');d.setAttribute('aria-selected',i==at);if(r.info)t.append(el('small',r.info));d.append(t);if(r.cost)d.append(el('small',r.cost));d.onmousemove=()=>{if(at!=i){at=i;pointed()}};d.onclick=r.go;return d})
 if(list.length)els.splice(list.length,0,el('hr'));else els.unshift(el('p',q?'No skill matches “'+q+'”.':'No skills yet.'))
 box.replaceChildren(...els);pointed()}
+// Marks the line chosen with the arrow keys.
 function pointed(){for(const d of $('slash').querySelectorAll('[role=option]')){const on=d.id=='slash'+at;d.setAttribute('aria-selected',on);if(on)d.scrollIntoView({block:'nearest'})}$('text').setAttribute('aria-activedescendant','slash'+at)}
 // Puts a skill's name at the start of the message, or takes it away.
 function command(name){const x=$('text'),rest=x.value.replace(/^\/[\w-]*\s*/,'');x.value=(name?'/'+name+' ':'')+rest;x.focus();const n=name?name.length+2:0;x.setSelectionRange(n,n);shut=false;at=0;drawSlash()}
@@ -700,10 +776,13 @@ $('skills').onmousedown=e=>e.preventDefault()
 $('skills').onclick=()=>{const x=$('text');if(!$('slash').hidden)return command('');if(!/^\//.test(x.value))x.value='/'+(x.value?' '+x.value:'');x.focus();x.setSelectionRange(1,1);shut=false;at=0;drawSlash()}
 // Skills that stay on, for this chat and for projects.
 let projects=[],view=store.get('project')||''
+// If the project that was shown has been deleted, all chats are shown.
 async function loadProjects(){try{projects=await api('projects')}catch{projects=[]}if(view&&!projectOf(view)){view='';store.set('project','')}drawProjects()}
+// The button that says which skills stay on.
 function drawOn(){const a=active(),b=$('on'),t=a.length?'On: '+a.map(k=>'/'+k.name).join(', '):'Keep skills on';if(b.textContent!=t)b.textContent=t;b.classList.toggle('lit',!!a.length);if($('active').matches(':popover-open'))drawActive()}
 // Boxes for all skills. `fixed` ones are on for another reason and cannot be changed here.
 function checks(box,on,change,fixed=[],why=''){box.replaceChildren(...skills.map(k=>{const l=el('label'),i=el('input'),t=el('span','/'+k.name),held=fixed.includes(k.name);i.type='checkbox';i.checked=held||on.includes(k.name);i.disabled=held;i.dataset.k=k.name;i.onchange=()=>change(k.name,i.checked);t.append(el('small',[k.description,held?why:'~'+count(cost(k.text))+' tokens'].filter(Boolean).join(' · ')));l.append(i,t);return l}));if(!skills.length)box.append(el('p','No skills yet.'))}
+// More than a third of what the model can remember?
 const load3=n=>n>(S.running?.context||8192)/3
 // The panel behind "Keep skills on".
 function drawActive(){const box=$('active'),p=projectOf(chat.project),had=document.activeElement?.dataset?.k,list=el('div',null,'checks'),n=cost(orders()),gone=chat.on.filter(x=>!skills.some(k=>k.name==x))
@@ -715,6 +794,7 @@ if(had)list.querySelector('[data-k="'+had+'"]')?.focus();place(box,$('on'),true)
 $('active').addEventListener('beforetoggle',e=>{if(e.newState=='open'){drawActive();loadSkills().then(drawOn)}})
 // The skills or the project of the open chat changed.
 function changed(){save();status();if(chat.length&&!busy)keep(chatId,chat)}
+// Fills a drop-down list with [value, text] pairs and selects `now`.
 const options=(box,list,now)=>{box.replaceChildren(...list.map(([v,t])=>{const o=el('option',t);o.value=v;return o}));box.value=now}
 // Fills the two lists of projects, in the panel and in Settings.
 function drawProjects(){const all=projects.map(p=>[p.id,p.name]).sort((a,b)=>a[1].localeCompare(b[1]));options($('project'),[['','All chats'],...all,['+','New project…']],view);$('projedit').hidden=!view;options($('chatproject'),[['','No project'],...all],projectOf(chat.project)?chat.project:'');status()}
@@ -726,6 +806,7 @@ $('projedit').onclick=()=>editProject(projectOf(view))
 let project=null
 // The window for a new project, or for changing one.
 async function editProject(p){await loadSkills();project={id:p?.id||'',skills:[...p?.skills||[]].filter(x=>skills.some(k=>k.name==x))};$('projecttitle').textContent=p?'Edit project':'New project';$('projectname').value=p?.name||'';$('projectbad').textContent='';$('projectdrop').hidden=!p
+// Tells how much memory the chosen skills take in every chat.
 const size=()=>{const n=cost(orders({on:project.skills}));$('projectsize').textContent=n?'About '+count(n)+' tokens in each chat.'+(load3(n)?' That is a large part of what your model can remember.':''):'';$('projectsize').className=load3(n)?'bad':''}
 checks($('projectskills'),project.skills,(name,on)=>{project.skills=on?[...project.skills,name]:project.skills.filter(x=>x!=name);size()});size();$('projectbox').showModal();$('projectname').focus()}
 $('projectno').onclick=()=>$('projectbox').close()
@@ -739,7 +820,9 @@ function skillView(edit,k={}){editing=edit;const e=edit!=null;$('skilltitle').te
 if(e){$('skillname').value=k.name||'';$('skillabout').value=k.description||'';$('skilltext').value=k.text||'';$('skillhint').textContent=k.text&&!edit?'Check the instructions before you save. The model will follow them.'+(k.more?' The other files of this skill, such as scripts, are not used here.':''):'';sizeSkill();$(edit?'skilltext':'skillname').focus();return}
 $('skilllist').replaceChildren(...skills.map(k=>{const l=el('li'),n=el('span','/'+k.name),a=el('button','Edit','link'),b=el('button','Delete','link');n.append(el('small',[k.description,'about '+count(cost(k.text))+' tokens',k.more&&'its other files are not used'].filter(Boolean).join(' · ')));a.type=b.type='button';a.setAttribute('aria-label','Edit '+k.name);b.setAttribute('aria-label','Delete '+k.name);a.onclick=()=>skillView(k.name,k)
 b.onclick=()=>sure('Delete /'+k.name+'?','The skill is removed for good. Chats where you used it stay as they are.',async()=>{try{await api('skills/delete',{name:k.name})}catch(e){$('skillbad').textContent=e.message;return}await loadSkills();skillView(null)});l.append(n,a,b);return l}));if(!skills.length)$('skilllist').append(el('li','No skills yet.'))}
+// The same for the skill being written.
 function sizeSkill(){const n=cost($('skilltext').value),room=S.running?.context||8192;$('skillsize').textContent=n?`About ${count(n)} tokens.${n>room/3?' That is a large part of what your model can remember.':''}`:'';$('skillsize').className=n>room/3?'bad':''}
+// Opens the skills window, with an empty form if `add` is set.
 async function openSkills(add=false){await loadSkills();direct=add;skillView(add?'':null);if(!$('skillbox').open)$('skillbox').showModal();if(add)$('skillname').focus()}
 $('manage').onclick=()=>{$('settings').close();openSkills()}
 $('skillnew').onclick=()=>skillView('')
@@ -752,6 +835,7 @@ $('skillsave').onclick=()=>during($('skillsave'),'Saving…',async()=>{$('skillb
 $('skilledit').onsubmit=e=>{e.preventDefault();$('skillsave').click()}
 // Voice typing: record, turn into text here, put it where the cursor is.
 let voice=null
+// The microphone button: its label, whether it is listening, and whether it is busy.
 const micIs=(t,on=false,wait=false)=>{const b=$('mic');b.title=t;b.setAttribute('aria-label',t);b.setAttribute('aria-pressed',on);b.classList.toggle('wait',wait);status()}
 // Loads the speech model. True once it is ready; otherwise it asks to download it.
 async function speechReady(agreed=0,folder){try{const v=await api('speech/start',{agreed,folder})
@@ -776,6 +860,7 @@ voice=keep=>{voice=null;clearTimeout(limit);clearInterval(tick);micIs('Writing i
 sound.getTracks().forEach(t=>t.stop())
 if(!await loading)return
 if(!kept){await api('speech/stop',{});return}
+// Less than 0.4 seconds, or almost silent: not worth sending.
 const all=new Blob(bits,{type:rec.mimeType}),w=all.size?await wav(all).catch(()=>{throw Error('The recording could not be read. Try again.')}):{seconds:0};if(w.seconds<.4||w.peak<.01){await api('speech/stop',{});note('No speech was heard.');return}
 const t=(await api('speech/text',{sound:w.data})).text;note(t?'':'No speech was heard.');used('voice typing');if(t)insert(t)}
 catch(e){note(e.message);if(loading){await loading;api('speech/stop',{}).catch(()=>{})}}
@@ -797,25 +882,46 @@ $('clear').onclick=()=>{showChat(newId(),[]);$('text').focus()}
 const TEST={Coding:'Coding',Images:'Images',Maths:'Maths'}
 // Chosen tasks, none for everything. `task` is the one to sort by, if there is just one.
 let wants=(store.get('wants')||'').split(',').filter(Boolean),task='All',pickNow=null,key='score',down=true
+// The labels shown beside a model's name.
 const tags=m=>[m.abliterated&&'Abliterated',m.uncensored&&'Uncensored'].filter(Boolean)
+// The number to sort by: the test for the chosen task, or the overall quality. Untested models come last.
 const score=m=>TEST[task]?m.skills[TEST[task]]??-1:m.quality??-1
-const COLS=[['Model',m=>m.id.split('/')[1].toLowerCase()],['Best at',m=>m.tasks[0]],['Based on',m=>(m.based[0]||'~').split('/').pop().toLowerCase()],['speed',m=>m.speed[1],'Tokens/s'],['size',m=>m.size,'Download'],['memory',m=>m.memory,'Memory'],['params',m=>m.params,'Parameters'],['released',m=>m.released||'','Released'],['score',score,'Test scores']]
+// What a speed is enough for: name, just usable from, comfortable from, why. In tokens per second, after
+// https://openclawdc.com/blog/usable-tokens-per-second-by-task/
+const USES=[['Overnight jobs',1,1,'Nobody waits for it. Only the total time counts.'],['Casual chat',5,10,'You read along while it writes.'],['Long writing',10,25,'1,500 tokens at 10 per second take 2.5 minutes.'],['Interactive coding',20,50,'You wait for whole functions.'],['Agents and tools',40,70,'Many steps run before you see an answer.']]
+// Uses that a speed is enough for: `i` is 1 for just usable, 2 for comfortable.
+const enough=(v,i)=>USES.filter(u=>v>=u[i]).map(u=>u[0].toLowerCase()),upper=t=>t[0].toUpperCase()+t.slice(1)
+// Two lines: the most demanding use it is comfortable for, which includes all before it, and those it is just usable for.
+function uses(v){const good=enough(v,2),just=enough(v,1).filter(u=>!good.includes(u));return[good.length==USES.length?'Everything':good.length>1?'Up to '+good.at(-1):upper(good[0]||'nothing'),just.length?'just usable for '+listed(just):'']}
+$('s').append(...USES.map(u=>{const o=el('option',`${u[0]} (${u[1]}+ tokens/s)`);o.value=u[1];return o}));$('s').value='5'
+$('needs').tBodies[0].append(...USES.map(u=>{const r=el('tr');r.append(el('td',u[0]),el('td',u[1]+'+','n'),el('td',u[2]+'+','n'),el('td',u[3]));return r}))
+const COLS=[['Model',m=>m.id.split('/')[1].toLowerCase()],['Best at',m=>m.tasks[0]],['Based on',m=>(m.based[0]||'~').split('/').pop().toLowerCase()],['speed',m=>m.speed[1],'Tokens/s'],['enough',m=>m.speed[1],'Fast enough for'],['size',m=>m.size,'Download'],['memory',m=>m.memory,'Memory'],['params',m=>m.params,'Parameters'],['released',m=>m.released||'','Released'],['score',score,'Test scores']]
+// Does a model get through the filters above the table?
 const pass=m=>m.id.toLowerCase().includes($('q').value.toLowerCase())&&m.speed[1]>=+$('s').value&&(!$('t').checked||m.quality!=null||Object.keys(m.skills).length)&&($('u').value=='only'?m.abliterated:$('u').value!='hide'||!tags(m).length)
+// Is it for this task? "General" means that it is mainly an all-rounder.
 const has=(m,t)=>t=='All'||(t=='General'?m.tasks[0]==t:m.tasks.includes(t))
 // Fetches the models and draws everything on this page.
-async function load(){try{D=await api('models')}catch(e){problem=e.message;status();return}
+async function load(){seen=Date.now();try{D=await api('models')}catch(e){problem=e.message;status();return}
 $('pc').textContent=D.machine
 $('disksec').hidden=!D.disk.length
-$('disk').replaceChildren(...D.disk.map(m=>{const l=el('li'),n=el('span',short(m.id));n.append(el('small',`${m.quant=='?'?'':m.quant+' · '}${m.size.toFixed(1)} GB${m.problem?' · '+m.problem:' · about '+Math.round(m.speed)+' tokens/s'}`));for(const t of tags(m))n.append(el('span',t,'tag'));const b=button(m,true);b.disabled||=!!m.problem;const x=el('button','Delete','btn alt');x.type='button';x.disabled=!!S.job;x.setAttribute('aria-label','Delete '+short(m.id));x.onclick=()=>sure('Delete '+short(m.id)+ver(m.quant)+'?',`This frees ${gb(m.frees)}. To use it again you would have to download it again.${loaded().some(l=>l.id==m.id)?' It is loaded now and will be stopped.':''}`,async()=>{busy?.abort();try{await api('delete',m)}catch(e){problem=e.message}await poll();await load()});const a=el('div',null,'acts');a.append(b,x);l.append(n,a);return l}))
+$('disk').replaceChildren(...D.disk.map(m=>{const l=el('li'),n=el('span',short(m.id));n.append(el('small',`${m.quant=='?'?'':m.quant+' · '}${m.size.toFixed(1)} GB${m.problem?' · '+lacking(m):' · about '+Math.round(m.speed)+' tokens/s'}`));for(const t of tags(m))n.append(el('span',t,'tag'));const b=button(m,true);b.disabled||=!!m.problem;const x=el('button','Delete','btn alt');x.type='button';x.disabled=!!S.job;x.setAttribute('aria-label','Delete '+short(m.id));x.onclick=()=>sure('Delete '+short(m.id)+ver(m.quant)+'?',`This frees ${gb(m.frees)}. To use it again you would have to download it again.${loaded().some(l=>l.id==m.id)?' It is loaded now and will be stopped.':''}`,async()=>{busy?.abort();try{await api('delete',m)}catch(e){problem=e.message}await poll();await load()});const a=el('div',null,'acts');a.append(b,x);l.append(n,a);return l}))
 wants=wants.filter(t=>D.tasks.includes(t))
 $('chips').replaceChildren();for(const t of ['All',...D.tasks]){const n=D.models.filter(m=>has(m,t)).length;if(!n)continue;const b=el('button',t=='All'?'Everything':t,'chip');b.type='button';b.append(el('span',n));b.onclick=()=>{wants=t=='All'?[]:wants.includes(t)?wants.filter(x=>x!=t):[...wants,t];store.set('wants',wants.join());wish()};b.dataset.t=t;$('chips').append(b)}
-await wish();status()}
+if(location.hash=='#models')await wish();else stale=true;status()}
+// The Models page is drawn only when it is looked at.
+let stale=false
+const freshen=()=>{if(stale&&location.hash=='#models'){stale=false;wish()}}
+addEventListener('hashchange',freshen)
 // The two options for what is chosen.
 let asked=0
+// If the user changes the choice meanwhile, `asked` has moved on and the old answer is thrown away.
 async function wish(){task=wants.length==1?wants[0]:'All';if(TEST[task]){key='score';down=true}draw();const n=++asked;let v=null;$('picks').setAttribute('aria-busy','true');try{v=await api('pick',{tasks:wants})}catch{}
 if(n==asked){pickNow=v;drawPick()}}
-for(const[k,,label]of COLS){const h=el('th',null,label&&k!='score'?'n':'');h.scope='col';const b=el('button',label||k);b.onclick=()=>{down=key==k?!down:!!label&&k!='size'&&k!='memory';key=k;draw()};h.dataset.k=k;h.append(b);$('head').append(h)}
+for(const[k,,label]of COLS){const h=el('th',null,label&&k!='score'&&k!='enough'?'n':'');h.scope='col';const b=el('button',label||k);b.onclick=()=>{down=key==k?!down:!!label&&k!='size'&&k!='memory';key=k;draw()};h.dataset.k=k;h.append(b);$('head').append(h)}
 $('head').append(el('td'))
+// A line beside the buttons while columns are hidden behind them.
+const edge=()=>{const w=$('rows').closest('.wrap');w.classList.toggle('wide',w.scrollLeft+w.clientWidth<w.scrollWidth-1)}
+$('rows').closest('.wrap').addEventListener('scroll',edge);addEventListener('resize',edge)
 // Filters, sorts and draws the table.
 function draw(){const M=D.models.filter(pass)
 for(const b of $('chips').children){b.setAttribute('aria-pressed',b.dataset.t=='All'?!wants.length:wants.includes(b.dataset.t));b.lastChild.textContent=M.filter(m=>has(m,b.dataset.t)).length}
@@ -823,8 +929,8 @@ for(const h of $('head').querySelectorAll('th')){const on=h.dataset.k==key;h.set
 const f=COLS.find(c=>c[0]==key)[1]
 const L=M.filter(m=>!wants.length||wants.some(t=>has(m,t)))
 L.sort((a,b)=>{const x=f(a),y=f(b),d=x<y?-1:x>y?1:0;return(down?-d:d)||b.speed[1]-a.speed[1]})
-$('count').textContent=`${L.length} of ${D.models.length} models`
-$('rows').replaceChildren(...(L.length?L.map(row):[(()=>{const r=el('tr'),c=el('td','No model matches these filters.','none');c.colSpan=10;r.append(c);return r})()]))}
+$('count').textContent=`${L.length} of ${D.models.length} models`;requestAnimationFrame(edge)
+$('rows').replaceChildren(...(L.length?L.map(row):[(()=>{const r=el('tr'),c=el('td','No model matches these filters.','none');c.colSpan=11;r.append(c);return r})()]))}
 // Hugging Face has no dates before March 2022.
 const when=d=>!d?'not stated':d<='2022-03-02'?'2022 or earlier':new Date(d+'T12:00').toLocaleDateString('en-GB',{month:'short',year:'numeric'})
 // One line of the table.
@@ -832,30 +938,55 @@ function row(m){const r=el('tr'),a=el('a',m.id.split('/')[1].replace(/[-_.]gguf$
 const n=el('td');n.append(a,el('small',m.id.split('/')[0]+(m.quant=='?'?'':' · '+m.quant)));for(const t of tags(m))n.append(el('span',t,'tag'))
 const b=el('td',m.tasks[0]);if(m.tasks.length>1)b.append(el('small','also '+m.tasks.slice(1).join(', ')))
 const from=el('td',m.based.length?m.based[0].split('/').pop():'none stated');from.append(el('small',m.based.length>1?'and '+(m.based.length-1)+' more, merged':m.based.length?'by '+m.based[0].split('/')[0]:m.copy?'made by '+m.original.split('/')[0]:''))
-const out=el('td',when(m.released),'n');if(m.updated&&m.updated.slice(0,7)>(m.released||'').slice(0,7))out.append(el('small','updated '+when(m.updated)))
+const out=el('td',when(m.released),'n date');if(m.updated&&m.updated.slice(0,7)>(m.released||'').slice(0,7))out.append(el('small','updated '+when(m.updated)))
 const s=el('td','~'+Math.round(m.speed[1]),'n');s.append(el('small',m.measured?'measured here':Math.round(m.speed[0])+'–'+Math.round(m.speed[2])))
 const t=[...Object.entries(m.scores),...Object.entries(m.skills).map(([k,v])=>[k+' test',v])].map(([k,v])=>k+' '+Math.round(v)).join(', ')
 const mem=el('td',m.memory.toFixed(1)+' GB','n');mem.append(el('small',m.place));const act=el('td');act.append(button(m,m.here))
-r.append(n,b,from,s,el('td',m.size.toFixed(1)+' GB','n'),mem,el('td',m.params>=9.995e8?(m.params/1e9).toFixed(1)+' B':Math.round(m.params/1e6)+' M','n'),out,el('td',t||'not tested'),act);return r}
+const u=uses(m.speed[1]),ok=el('td',u[0]);if(u[1])ok.append(el('small',u[1]))
+r.append(n,b,from,s,ok,el('td',m.size.toFixed(1)+' GB','n'),mem,el('td',m.params>=9.995e8?(m.params/1e9).toFixed(1)+' B':Math.round(m.params/1e6)+' M','n'),out,el('td',t||'not tested'),act);return r}
 for(const i of['q','s','t','u'])$(i).oninput=draw
 // Usage statistics (src/usage.rs). Asked once, on the computer itself, and only if this copy can send them.
-async function usageIs(v){$('usagebox').hidden=!v.available;$('usage').checked=v.on===true;return v}
-const agree=async on=>{try{await usageIs(await api('usage',{on}));$('usageask').close()}catch(e){$('usagebad').textContent='This could not be saved: '+e.message}}
+async function usageIs(v){$('usagebox').hidden=!v.available;$('share').checked=v.on===true;return v}
+// Asked once, on first use. Showing the question already saves "no", so closing MyAI without an answer counts
+// as no and the question does not come back. Settings has the switch.
+let asking=null
+// Saves the answer. It waits for the "no" above, so that the two cannot overtake each other.
+const agree=async on=>{try{await asking;await usageIs(await api('usage',{on}));$('usageask').close()}catch(e){$('usagebad').textContent='This could not be saved: '+e.message}}
 $('usageyes').onclick=()=>agree(true);$('usageno').onclick=()=>agree(false)
 // Closing the question with Escape is a no as well.
 $('usageask').oncancel=e=>{e.preventDefault();agree(false)}
-$('usage').onchange=async()=>{const on=$('usage').checked;$('settingsbad').textContent='';try{await usageIs(await api('usage',{on}))}catch(e){$('usage').checked=!on;wrong(e)}}
+$('share').onchange=async()=>{const on=$('share').checked;$('settingsbad').textContent='';try{await usageIs(await api('usage',{on}))}catch(e){$('share').checked=!on;wrong(e)}}
 $('usageok').onclick=()=>$('usagelog').close()
 $('usageshow').onclick=async()=>{let v;try{v=await api('usage')}catch(e){return wrong(e)}
+// Turns what was sent into readable lines.
 const list=o=>Object.entries(o).filter(([,x])=>x!=null).map(([k,x])=>k+': '+(x===true?'yes':x===false?'no':x)).join(' · '),line=(a,b)=>{const l=el('li',a);l.append(el('small',b));return l}
 $('usagenow').textContent=v.on?`Sent since MyAI was opened, newest first. This copy's random number is ${v.id}.`:'Nothing is sent while this is off. If you switch it on, this is what can be sent:'
 $('usagelist').replaceChildren(...(v.on?v.sent.toReversed().map(x=>line(x.event+' · '+new Date(x.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+(x.arrived?'':' · did not arrive'),list(x.details))):[line('With everything',list(v.about)),line('app opened','each time MyAI starts'),line('model started','model, whether it was downloaded, whether it worked or at which step it failed, real and estimated speed'),line('feature used',v.features.join(', ')),line('engine stopped','the program that runs the models quit unexpectedly')]))
 $('settings').close();$('usagelog').showModal()}
-const used=(...x)=>{if(!away&&$('usage').checked)api('usage',{used:x.filter(Boolean)}).catch(()=>{})}
-if(!away)api('usage').then(usageIs).then(v=>{if(v.available&&v.on==null)$('usageask').showModal()}).catch(()=>{})
+// Notes that a feature was used. Does nothing unless the user shares statistics.
+const used=(...x)=>{if(!away&&$('share').checked)api('usage',{used:x.filter(Boolean)}).catch(()=>{})}
+if(!away)api('usage').then(usageIs).then(v=>{if(v.available&&v.on==null){$('usageask').showModal();asking=api('usage',{on:false}).catch(()=>{})}}).catch(()=>{})
+// Updates (src/update.rs). Offered once per start, after the question about statistics if that is open.
+let fresh=null
+// Shows the offer, unless another window is open.
+function offer(){const v=fresh;if(!v||document.querySelector('dialog[open]'))return;$('updatetitle').textContent='MyAI '+v.version+' is available';$('updatebad').textContent=''
+$('updatetext').textContent=`You have ${v.now}. `+(v.can?`The update is ${gb(v.size)}. MyAI closes, installs it and opens again. Your chats, settings and models stay.`:'This copy cannot update itself. Get the new version from its page.')
+$('updateyes').textContent=v.can?'Update now':'Open the page';$('updatepage').href=v.page;$('updatepage').parentElement.hidden=!v.can;$('updatebox').showModal()}
+$('updateno').onclick=()=>$('updatebox').close()
+$('updateyes').onclick=()=>{if(!fresh.can){window.open(fresh.page,'_blank','noopener');return $('updatebox').close()}
+if(busy||waiting||items.some(f=>f.wait)){$('updatebad').textContent=busy||waiting?'An answer is still being written. Wait until it is finished.':'Your files are still being read. Try again in a moment.';return}
+$('updatebad').textContent='';$('updateno').disabled=true;during($('updateyes'),'Downloading…',async()=>{try{await draft(true);await api('update',{install:true})}catch(e){$('updatebad').textContent='Not updated: '+e.message;$('updateno').disabled=false}})}
+$('updatebox').oncancel=e=>{if($('updateno').disabled)e.preventDefault()}
+// Fills in the part of Settings about updates and keeps the new version for `offer`.
+const updateIs=v=>{$('updates').checked=v.on;$('versionis').textContent=`Asks GitHub for a newer version of MyAI. You have ${v.now}.`;fresh=v.new}
+$('updates').onchange=async()=>{const on=$('updates').checked;$('settingsbad').textContent='';try{await api('update',{on});updateIs(await api('update'));if(fresh){$('settings').close();offer()}}catch(e){$('updates').checked=!on;wrong(e)}}
+if(!away)api('update').then(v=>{updateIs(v);if($('usageask').open)$('usageask').addEventListener('close',()=>setTimeout(offer),{once:true});else offer()}).catch(()=>{})
 // Start: draw the chat from last time and some placeholders, then fetch everything else.
 for(const m of chat){m.done=true;add(m)}
+// A chat with many pictures does not fit in the browser's storage whole. The history has all of it.
+const whole=store.get('chatcut')?api('chats/open',{id:chatId}).then(v=>showChat(v.id,v.messages,v)).catch(()=>{}):Promise.resolve()
+whole.then(undraft)
 if(!location.hash)history.replaceState(null,'','#chat')
-for(let i=0;i<6;i++){const r=el('tr'),c=el('td');c.colSpan=10;c.append(el('div',null,'bone'));r.append(c);$('rows').append(r)}drawPick()
+for(let i=0;i<6;i++){const r=el('tr'),c=el('td');c.colSpan=11;c.append(el('div',null,'bone'));r.append(c);$('rows').append(r)}drawPick()
 status();show();load();loadSkills();loadProjects().then(drawHistory);poll()
 </script></body></html>

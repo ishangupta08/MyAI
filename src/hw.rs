@@ -8,6 +8,7 @@ use llmfit_core::hardware::{GpuBackend, SystemSpecs, gpu_memory_bandwidth_gbps};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+/// Bytes in a GiB, the unit for memory. Files on disk are given in GB of a thousand million bytes.
 pub const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 
 /// Editable: save it with `scan --save`, change it, pass it to `--profile`.
@@ -138,7 +139,9 @@ pub fn free_now(gpu: Option<&Gpu>) -> (f64, f64) {
         free.filter_map(|d| Some(d.memory_info().ok()?.free as f64 / GIB)).reduce(f64::max)
     };
     let cuda = gpu.is_some_and(|g| g.backend == "CUDA");
-    (system.available_memory() as f64 / GIB, cuda.then(card).flatten().unwrap_or(f64::INFINITY))
+    // Inside a container its own limit counts.
+    let limit = system.cgroup_limits().map_or(u64::MAX, |c| c.free_memory);
+    (system.available_memory().min(limit) as f64 / GIB, cuda.then(card).flatten().unwrap_or(f64::INFINITY))
 }
 
 /// NVML gives free memory and enough to work out bandwidth for any NVIDIA card,
@@ -213,6 +216,7 @@ pub const SLOW_GPU: f64 = 100.0;
 pub fn gpu_speed(name: &str) -> Option<f64> {
     /// Brings names to one form: "NVIDIA GeForce RTX 4090" and "RTX 4090" both become "rtx4090".
     fn plain(name: &str) -> String {
+        /// Words that say nothing about which card it is.
         const SKIP: [&str; 13] = [
             "nvidia", "geforce", "amd", "radeon", "intel", "apple", "graphics", "generation", "edition", "gpu", "tm", "r", "gddr6x",
         ];

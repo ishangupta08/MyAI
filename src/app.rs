@@ -20,16 +20,16 @@ use crate::tablet::{self, Door};
 use crate::team;
 use crate::together::{self, Held, Want};
 use crate::usage::{self, Usage};
-use crate::{hw, memory, projects, settings, skills};
+use crate::{hw, memory, projects, settings, skills, update};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The page is at http://127.0.0.1:8640.
 const PORT: u16 = 8640;
@@ -37,7 +37,9 @@ const PORT: u16 = 8640;
 /// Everything the app knows while it runs.
 pub struct App {
     pub folder: PathBuf,
+    /// As it was at the start. `here` has the memory free now.
     pub profile: Profile,
+    latest: Mutex<Profile>,
     pub catalogue: Catalogue,
     pub rules: Rules,
     pub engine: Option<PathBuf>,
@@ -52,6 +54,13 @@ pub struct App {
     pub vision: HashMap<String, u64>,
     /// Brings the window to the front, if there is one.
     pub front: Option<Box<dyn Fn() + Send + Sync>>,
+    /// Answers being written now, and when the last one ended.
+    answering: AtomicUsize,
+    last_use: Mutex<Instant>,
+    /// Closes the window and starts this installer. Only the program with a window can do that.
+    pub renew: Option<Box<dyn Fn(PathBuf) + Send + Sync>>,
+    /// The newer version found at the start.
+    newer: Mutex<Option<update::New>>,
     /// Statistics, if the user agreed to them.
     pub usage: Usage,
 }
@@ -65,6 +74,8 @@ pub struct State {
     starting: Option<Server>,
     job: Option<Work>,
     error: Option<String>,
+    /// The model that was unloaded because nobody used it. The next message loads it again.
+    rest: Option<Running>,
 }
 
 /// A model in memory, ready to answer.
@@ -77,6 +88,7 @@ struct Loaded {
 }
 
 impl Loaded {
+    /// The same model in the same compressed version?
     fn is(&self, id: &str, quant: &str) -> bool {
         self.run.id == id && self.run.quant == quant
     }
@@ -121,6 +133,28 @@ struct Work {
 /// Set when the program is closing, so that a model still loading gives up.
 static CLOSING: AtomicBool = AtomicBool::new(false);
 
+/// Minutes without a message before a model is unloaded. "rest" in settings.json changes it; 0 is never.
+const REST: f64 = 15.0;
+
+/// Counts an answer for as long as it is being written.
+struct Answering<'a>(&'a App);
+
+impl<'a> Answering<'a> {
+    /// Call it with the state locked, or the model could be unloaded just before the answer starts.
+    fn new(app: &'a App) -> Self {
+        app.answering.fetch_add(1, Relaxed);
+        Answering(app)
+    }
+}
+
+// Runs by itself when the answer ends, however it ends: finished, stopped or failed.
+impl Drop for Answering<'_> {
+    fn drop(&mut self) {
+        self.0.used_now();
+        self.0.answering.fetch_sub(1, Relaxed);
+    }
+}
+
 /// The app while it runs. The terminal and the window both start it with `open` and end it with `close`.
 pub struct Opened {
     app: Arc<App>,
@@ -143,6 +177,14 @@ pub fn open(mut app: App) -> Res<Option<Opened>> {
     let port = listener.local_addr()?.port();
     let app = Arc::new(app);
     let shared = app.clone();
+    let idle = Arc::downgrade(&app);
+    std::thread::spawn(move || {
+        while let Some(app) = idle.upgrade() {
+            app.rest();
+            drop(app);
+            std::thread::sleep(Duration::from_secs(20));
+        }
+    });
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let app = shared.clone();
@@ -307,10 +349,12 @@ fn send_with(mut s: &TcpStream, status: u16, kind: &str, more: &str, body: &[u8]
 }
 
 impl App {
+    /// An app with nothing loaded yet. `open` starts it.
     pub fn new(folder: PathBuf, profile: Profile, catalogue: Catalogue, rules: Rules) -> App {
         App {
-            usage: Usage::new(&folder, &profile), folder, profile, catalogue, rules, engine: None, http: Http::new(), state: Default::default(), speech: Default::default(),
-            door: Default::default(), address: None, vision: Default::default(), front: None,
+            usage: Usage::new(&folder, &profile), latest: Mutex::new(profile.clone()), folder, profile, catalogue, rules, engine: None, http: Http::new(), state: Default::default(), speech: Default::default(),
+            door: Default::default(), address: None, vision: Default::default(), front: None, renew: None, newer: Default::default(),
+            answering: AtomicUsize::new(0), last_use: Mutex::new(Instant::now()),
         }
     }
 
@@ -320,6 +364,69 @@ impl App {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// A loaded model takes gigabytes. After a while without a message it makes room for other programs.
+    /// Models the user chose to keep loaded stay.
+    fn rest(&self) {
+        let minutes = settings::read(&self.folder)["rest"].as_f64().unwrap_or(REST);
+        let unused = |t: &Mutex<Instant>| t.lock().unwrap_or_else(|e| e.into_inner()).elapsed().as_secs_f64() / 60.0;
+        let mut state = self.lock();
+        let busy = state.job.is_some() || self.answering.load(Relaxed) > 0;
+        if minutes <= 0.0 || busy || state.loaded.is_empty() || state.loaded.iter().any(|l| l.run.kept) || unused(&self.last_use) < minutes {
+            return;
+        }
+        state.rest = Some(state.loaded[0].run.clone());
+        let models = std::mem::take(&mut state.loaded);
+        drop(state);
+        drop(models);
+    }
+
+    /// Starts the idle time from zero.
+    fn used_now(&self) {
+        *self.last_use.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+    }
+
+    /// Whether there is a newer version. Asks GitHub only once per start.
+    fn look_for_update(&self) -> Value {
+        let on = update::wanted(&self.folder);
+        let mut newer = self.newer.lock().unwrap_or_else(|e| e.into_inner());
+        if on && newer.is_none() {
+            // Without internet there is simply nothing to offer.
+            *newer = update::look().ok().flatten();
+        }
+        let mut found = newer.as_ref().filter(|_| on).map(update::describe);
+        if let Some(x) = &mut found {
+            x["can"] = json!(x["can"] == true && self.renew.is_some());
+        }
+        json!({ "on": on, "new": found, "now": env!("CARGO_PKG_VERSION") })
+    }
+
+    /// Downloads the new version and hands over to its installer, which opens MyAI again.
+    fn renew(&self) -> Res<Value> {
+        let new = self.newer.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or("there is no newer version")?;
+        let renew = self.renew.as_ref().filter(|_| update::installed()).ok_or("this copy cannot update itself")?;
+        if self.lock().job.is_some() {
+            return Err("a model is still being prepared. Wait until it is ready, or cancel it.".into());
+        }
+        renew(update::fetch(&self.folder, &new)?);
+        Ok(json!({}))
+    }
+
+    /// The computer with the memory that is free now, so that closing other programs helps at once.
+    fn here(&self) -> Profile {
+        let mut latest = self.latest.lock().unwrap_or_else(|e| e.into_inner());
+        let held: Option<Vec<Held>> = {
+            let state = self.lock();
+            // While a model is on its way in, nobody knows yet how much of the memory is its own.
+            let moving = state.job.as_ref().is_some_and(|j| matches!(j.phase, "loading" | "measuring"));
+            (!moving).then(|| state.loaded.iter().map(|l| l.held.clone()).collect())
+        };
+        if let Some(held) = held {
+            *latest = together::refreshed(&self.profile, &held, together::free_now(&self.profile));
+        }
+        latest.clone()
+    }
+
+    /// The engine for voice typing, if it is loaded.
     fn speech(&self) -> MutexGuard<'_, Option<Server>> {
         self.speech.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -397,6 +504,7 @@ impl App {
         Ok(json!({ "text": spoken(text) }))
     }
 
+    /// The way in for tablets. Empty while access is off.
     fn door(&self) -> MutexGuard<'_, Option<Door>> {
         self.door.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -489,6 +597,7 @@ impl App {
             }
             ("POST", "/api/stop") => {
                 let mut state = self.lock();
+                state.rest = None;
                 // Without a name, all of them.
                 state.loaded.retain(|l| body["id"].is_string() && !l.is(text(&body, "id"), text(&body, "quant")));
                 Ok(json!({}))
@@ -557,6 +666,13 @@ impl App {
             }
             ("GET", "/api/tablet") => self.tablets(port, None),
             ("POST", "/api/tablet") => self.tablets(port, body["on"].as_bool()),
+            ("GET", "/api/disk") => Ok(json!(self.disk(&self.here(), &self.rules()))),
+            ("POST", "/api/rest") => settings::set(&self.folder, "rest", json!(if body["on"] == true { REST } else { 0.0 })).map(|_| json!({})),
+            ("GET", "/api/update") => Ok(self.look_for_update()),
+            ("POST", "/api/update") => match body["on"].as_bool() {
+                Some(on) => settings::set(&self.folder, "updates", json!(on)).map(|_| json!({})),
+                None => self.renew(),
+            },
             ("GET", "/api/usage") => Ok(self.usage.status()),
             ("POST", "/api/usage") => {
                 let answer = body["on"].as_bool().map_or(Ok(()), |on| self.usage.agree(on));
@@ -564,7 +680,7 @@ impl App {
                 answer.map(|_| self.usage.status())
             }
             ("GET", "/api/settings") => chats::folder(&self.folder)
-                .map(|c| json!({ "chats": c, "models": settings::model_folders(&self.folder)[0], "speech": run::speech_size(&self.folder) })),
+                .map(|c| json!({ "chats": c, "models": settings::model_folders(&self.folder)[0], "speech": run::speech_size(&self.folder), "rest": settings::read(&self.folder)["rest"] != 0.0 })),
             ("POST", "/api/models/folder") => {
                 settings::set_model_folder(&self.folder, body["path"].as_str().unwrap_or("")).map(|_| json!({}))
             }
@@ -599,14 +715,15 @@ impl App {
 
     /// Everything the Models page shows.
     fn models(&self) -> Value {
-        let (p, rules) = (&self.profile, self.rules());
-        let rows = fit::recommend(p, &self.catalogue, &rules);
-        let places = settings::model_folders(&self.folder);
-        let here: Vec<(&Model, &File)> = self.catalogue.models.iter()
-            .filter(|m| places.iter().any(|d| d.join(run::own_folder(&m.id)).is_dir()))
-            .flat_map(|m| m.files.iter().map(move |f| (m, f)))
-            .filter(|(m, f)| run::downloaded(&self.folder, &m.id, f))
-            .collect();
+        let (p, rules) = (&self.here(), self.rules());
+        let mut rows = fit::recommend(p, &self.catalogue, &rules);
+        // Too slow to read along with, but fine for work that runs overnight. Never recommended.
+        let patient = Rules { min_speed: rules.min_speed.min(1.0), ..self.rules() };
+        let slow = fit::recommend(p, &self.catalogue, &patient);
+        let listed: std::collections::HashSet<_> = rows.iter().map(|r| r.model.id.as_str()).collect();
+        let slow: Vec<_> = slow.into_iter().filter(|r| r.plan.speed[1] < rules.min_speed && !listed.contains(r.model.id.as_str())).collect();
+        rows.extend(slow);
+        let here = self.downloads();
         let measured = |id: &str, quant: &str, place: Place| {
             rules.speeds.iter().any(|s| s.model == id && s.quant == quant && s.place == place)
         };
@@ -620,10 +737,36 @@ impl App {
             "place": place(r.plan.place), "abliterated": r.model.abliterated, "uncensored": r.model.uncensored,
             "here": here.iter().any(|(m, f)| m.id == r.model.id && f.quant == r.quant),
         })).collect();
+        let gpu = p.gpu.as_ref().map_or("no separate graphics card".into(), |g| format!("{} ({:.0} GB)", g.name, g.vram_total));
+        json!({
+            "machine": format!("{} · {gpu} · {:.0} GB of memory", p.cpu, p.ram_total),
+            "tasks": catalogue::TASKS, "models": models, "disk": self.disk(p, &rules),
+        })
+    }
+
+    /// The models that are downloaded.
+    fn downloads(&self) -> Vec<(&Model, &File)> {
+        // One look at each folder, rather than one for each of the hundreds of models.
+        let there: std::collections::HashSet<_> = settings::model_folders(&self.folder).iter()
+            .filter_map(|d| std::fs::read_dir(d).ok())
+            .flat_map(|d| d.flatten().map(|x| x.file_name().to_string_lossy().to_lowercase()))
+            .collect();
+        self.catalogue.models.iter()
+            .filter(|m| there.contains(&run::own_folder(&m.id).to_lowercase()))
+            .flat_map(|m| m.files.iter().map(move |f| (m, f)))
+            .filter(|(m, f)| run::downloaded(&self.folder, &m.id, f))
+            .collect()
+    }
+
+    /// The downloaded models, and whether each fits in the memory that is free now.
+    fn disk(&self, p: &Profile, rules: &Rules) -> Vec<Value> {
         let quality = fit::quality(&self.catalogue);
-        let disk: Vec<_> = here.iter().map(|(m, f)| {
-            let plan = fit::estimate(p, m, f, &rules);
+        self.downloads().iter().map(|(m, f)| {
+            let plan = fit::estimate(p, m, f, rules);
+            // What the chat says if it does not fit: how much must be freed, or that it never will.
+            let short = plan.is_err().then(|| together::lacks(p, |q| fit::estimate(q, m, f, rules).is_ok()));
             json!({
+                "short": short.flatten(), "big": short == Some(None),
                 "id": m.id, "quant": f.quant, "size": f.bytes as f64 / 1e9,
                 "speed": plan.as_ref().ok().map(|x| x.speed[1]), "problem": plan.err(),
                 "abliterated": m.abliterated, "uncensored": m.uncensored,
@@ -631,17 +774,12 @@ impl App {
                 "tasks": m.tasks, "skills": m.skills, "quality": fit::quality_of(&quality, m),
                 "sees": self.vision.contains_key(&m.id), "eyes": run::picture_file(&self.folder, &m.id).is_some(),
             })
-        }).collect();
-        let gpu = p.gpu.as_ref().map_or("no separate graphics card".into(), |g| format!("{} ({:.0} GB)", g.name, g.vram_total));
-        json!({
-            "machine": format!("{} · {gpu} · {:.0} GB of memory", p.cpu, p.ram_total),
-            "tasks": catalogue::TASKS, "models": models, "disk": disk,
-        })
+        }).collect()
     }
 
     /// What to run for the chosen tasks.
     fn pick(&self, body: &Value) -> Value {
-        let (p, rules) = (&self.profile, self.rules());
+        let (p, rules) = (&self.here(), self.rules());
         let rows = fit::recommend(p, &self.catalogue, &rules);
         let chosen = |t: &&&str| body["tasks"].as_array().is_some_and(|a| a.iter().any(|x| x == **t));
         let wants: Vec<&'static str> = catalogue::TASKS.iter().filter(chosen).copied().collect();
@@ -661,7 +799,7 @@ impl App {
         json!({
             "running": state.loaded.first().map(|l| &l.run),
             "loaded": state.loaded.iter().map(|l| &l.run).collect::<Vec<_>>(), "job": state.job, "error": state.error,
-            "done": self.http.progress.bytes.load(Relaxed),
+            "done": self.http.progress.bytes.load(Relaxed), "rest": state.rest,
         })
     }
 
@@ -685,7 +823,7 @@ impl App {
     /// Decides how to start a model and which loaded ones stay. `now` is the memory free at this
     /// moment.
     fn plan_start(&self, m: &Model, f: &File, rules: &Rules, wanted: bool, want: Want, now: (f64, f64)) -> Result<Start, String> {
-        let p = &self.profile;
+        let p = &self.here();
         let alone = self.fit_in(p, m, f, rules, wanted)?.1.speed[1];
         // The same model without its file for images makes way for itself.
         let (mut now, mut names, mut all) = (now, vec![], vec![]);
@@ -745,7 +883,7 @@ impl App {
         }
         let set = together::complement(&scores, set, |_, new| {
             let stay: Vec<usize> = (0..held.len()).collect();
-            let p = together::beside(&self.profile, &held, &stay, free, Want::Keep);
+            let p = together::beside(&self.here(), &held, &stay, free, Want::Keep);
             let Ok((_, plan, _)) = self.fit_in(&p, here[new].0, here[new].1, rules, false) else { return false };
             if plan.speed[1] < rules.min_speed {
                 return false;
@@ -809,7 +947,7 @@ impl App {
         let Start { m, plan, images, stay } = self.plan_start(m, &f, &rules, wanted, want, together::free_now(&self.profile))?;
         // If it does not work out next to others, it gets the computer to itself.
         let again = (want == Want::Pick && !stay.is_empty())
-            .then(|| self.fit_in(&self.profile, &self.catalogue.models.iter().find(|x| x.id == id)?.clone(), &f, &rules, wanted).ok())
+            .then(|| self.fit_in(&self.here(), &self.catalogue.models.iter().find(|x| x.id == id)?.clone(), &f, &rules, wanted).ok())
             .flatten().filter(|x| x.2 == images).map(|x| x.1);
         {
             let mut state = self.lock();
@@ -940,14 +1078,18 @@ impl App {
         // One that is only kept ready does not take over from the one in use.
         let at = if behind { state.loaded.len() } else { 0 };
         state.loaded.insert(at, new);
+        state.rest = None;
+        self.used_now();
         Ok(())
     }
 
     /// Passes the reply on piece by piece. If the page goes away, writing fails
     /// and the closed connection tells the engine to stop.
     fn chat(&self, mut s: &TcpStream, body: &Value) -> Res<()> {
+        let _answering;
         let url = {
             let mut state = self.lock();
+            _answering = Answering::new(self);
             let i = match body["id"].as_str() {
                 Some(id) => state.loaded.iter().position(|l| l.is(id, text(body, "quant"))),
                 None => (!state.loaded.is_empty()).then_some(0),

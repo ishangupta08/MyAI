@@ -15,9 +15,15 @@ pub fn read(home: &Path) -> Value {
 
 /// Changes one setting and leaves the others.
 pub fn set(home: &Path, key: &str, value: Value) -> Res<()> {
+    // One at a time, or two changes at the same moment would undo each other.
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let mut all = read(home);
     all[key] = value;
-    Ok(std::fs::write(home.join("settings.json"), serde_json::to_vec_pretty(&all)?)?)
+    // Write beside, then swap: a crash never leaves half a file, which would forget every choice.
+    let tmp = home.join("settings.tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(&all)?)?;
+    Ok(std::fs::rename(tmp, home.join("settings.json"))?)
 }
 
 /// Checks that files can be kept in a folder, and makes it if needed.
@@ -58,4 +64,24 @@ pub fn set_model_folder(home: &Path, path: &str) -> Res<()> {
     all.retain(|x| *x != new);
     all.insert(0, new);
     set(home, "models", json!(all))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_changes_made_at_the_same_moment() {
+        let home = std::env::temp_dir().join(format!("myai-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        std::thread::scope(|s| {
+            for i in 0..20 {
+                let home = &home;
+                s.spawn(move || set(home, &format!("k{i}"), json!(i)).unwrap());
+            }
+        });
+        let all = read(&home);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(all.as_object().unwrap().len(), 20);
+    }
 }

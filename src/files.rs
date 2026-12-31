@@ -116,6 +116,7 @@ fn sheets(bytes: &[u8]) -> Res<(String, String)> {
     Ok((text, count(all.len(), "sheet")))
 }
 
+/// One spreadsheet cell as text. A date without a time of day is written without the midnight.
 fn cell(c: &Data) -> String {
     match c {
         Data::DateTime(d) if d.is_datetime() => {

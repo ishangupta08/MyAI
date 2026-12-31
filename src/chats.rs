@@ -99,6 +99,7 @@ type Known = HashMap<PathBuf, (Option<SystemTime>, u64, Arc<Chat>)>;
 
 /// Every chat in the history, without pictures. Only files that changed are read again.
 pub fn all(home: &Path) -> Res<Vec<Arc<Chat>>> {
+    // Kept for as long as MyAI runs.
     static KNOWN: LazyLock<Mutex<Known>> = LazyLock::new(Default::default);
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
     let dir = folder(home)?.join("history");

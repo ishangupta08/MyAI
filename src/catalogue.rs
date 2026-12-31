@@ -96,6 +96,7 @@ fn tags(v: &Value) -> Vec<String> {
     list.filter_map(|t| Some(t.as_str()?.to_string())).collect()
 }
 
+/// Whether a word is in the model's name or tags.
 fn mentions(id: &str, tags: &[String], word: &str) -> bool {
     // Skip base_model tags: they describe the parent, not this model.
     let own = tags.iter().filter(|t| !t.starts_with("base_model:"));
@@ -107,6 +108,7 @@ fn is_abliterated(id: &str, tags: &[String]) -> bool {
     ["abliterat", "obliterat", "heretic"].iter().any(|w| mentions(id, tags, w))
 }
 
+/// The maker says it refuses less, by whatever method.
 fn is_uncensored(id: &str, tags: &[String]) -> bool {
     ["uncensored", "decensored"].iter().any(|w| mentions(id, tags, w))
 }

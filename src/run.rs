@@ -90,6 +90,7 @@ pub fn speeds(folder: &Path, p: &Profile, c: &Catalogue, context: u64) -> Vec<Sp
     all
 }
 
+/// Every speed measured so far, on any computer. A missing file means none.
 fn all_speeds(folder: &Path) -> Vec<Speed> {
     let bytes = std::fs::read(folder.join("speeds.json")).unwrap_or_default();
     serde_json::from_slice(&bytes).unwrap_or_default()
@@ -145,6 +146,7 @@ fn folders_of(folder: &Path, model: &str) -> Vec<PathBuf> {
     settings::model_folders(folder).iter().map(|d| d.join(own_folder(model))).collect()
 }
 
+/// All of a model's files, wherever they are kept.
 fn files_of(folder: &Path, model: &str) -> Vec<PathBuf> {
     let all = folders_of(folder, model).into_iter().filter_map(|d| std::fs::read_dir(d).ok());
     all.flat_map(|d| d.flatten().map(|e| e.path())).filter(|p| p.is_file()).collect()
@@ -242,7 +244,9 @@ pub fn prepare(
 
 /// The model that turns speech into text. It is not in the catalogue, as it cannot chat.
 pub const SPEECH: &str = "ggml-org/Qwen3-ASR-0.6B-GGUF";
+/// One fixed version of the model's page, so that the files always match the checksums below.
 pub const SPEECH_REVISION: &str = "b98bf4381df3b400b929dcaff0dc83b6dafe221b";
+/// Name, size in bytes and checksum. The second file is the part that listens.
 const SPEECH_FILES: [(&str, u64, &str); 2] = [
     ("Qwen3-ASR-0.6B-Q8_0.gguf", 804_749_536, "05c9e10cecb37f6fc0cac0e786195dba82f12c15021f0b8a09473dbf3b6f090d"),
     ("mmproj-Qwen3-ASR-0.6B-Q8_0.gguf", 214_392_544, "3b5e371a03e7d14bc1b5a66f38ff3c5eec3a99b3f96deb72b3814da9adafb16d"),
@@ -266,6 +270,7 @@ pub fn speech_size(folder: &Path) -> u64 {
     if all { SPEECH_FILES.iter().map(|x| x.1).sum() } else { 0 }
 }
 
+/// Deletes the files for voice typing.
 pub fn delete_speech(folder: &Path) -> Res<()> {
     for x in SPEECH_FILES {
         let path = local(folder, SPEECH, x.0)?;
@@ -399,6 +404,7 @@ pub fn run(folder: &Path, p: &Profile, m: &Model, f: &File, plan: &Plan, o: &Opt
     Ok(true)
 }
 
+/// Where the engine listens. The page itself has another one.
 const PORT: u16 = 8642;
 /// Some models hang on some graphics cards in their first calculation.
 const STUCK: &str = "The engine got stuck";
@@ -418,6 +424,7 @@ pub struct Server {
     pub plain: bool,
 }
 
+// Closes the engine as soon as nobody holds it any more, and waits until it is gone.
 impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.child.kill();
@@ -480,7 +487,8 @@ impl Server {
         mut cmd: Command, port: u16, log: &Path, stop: &AtomicBool, images: bool, context: u64, reduced: bool,
     ) -> Res<Server> {
         let out = std::fs::File::create(log)?;
-        cmd.args(["--host", "127.0.0.1", "--port", &port.to_string()]);
+        // Low priority: as fast as ever, but other programs come first when they need the processor.
+        cmd.args(["--prio", "-1", "--host", "127.0.0.1", "--port", &port.to_string()]);
         // Microsoft's files that the engine needs come with the installed program. A computer that has them uses its own.
         let extra = std::env::current_exe()?.with_file_name("runtime");
         if extra.is_dir() {
@@ -564,6 +572,7 @@ fn end_with_us(child: &Child) {
     {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::System::JobObjects::*;
+        // Windows calls this a job: when the last program holding it ends, everything in it is closed.
         static GROUP: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| unsafe {
             let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
             let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
@@ -596,6 +605,7 @@ const SERVER: &str = if cfg!(windows) { "llama-server.exe" } else { "llama-serve
 /// Looks for an engine: where the user said, then in our own folder, then among the programs installed
 /// on this computer.
 fn find_engine(folder: &Path, given: Option<&Path>) -> Option<PathBuf> {
+    /// Looks in a folder and the folders inside it, `depth` levels down.
     fn search(dir: &Path, depth: u32) -> Option<PathBuf> {
         let here = dir.join(SERVER);
         if here.is_file() {
@@ -653,6 +663,7 @@ fn engine_names(os: &str, cpu: &str, backend: &str, old_nvidia: bool) -> Res<Vec
     })
 }
 
+/// Whether the whole name fits the pattern.
 fn matches(name: &str, pattern: &str) -> bool {
     regex::Regex::new(&format!("^{pattern}$")).is_ok_and(|r| r.is_match(name))
 }

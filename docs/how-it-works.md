@@ -47,6 +47,18 @@ documents, word for word. **Use past chats** does the same with your other chats
 exchange, load only what is needed) comes from [MemPalace](https://github.com/MemPalace/mempalace). The search here goes by words,
 not by meaning, and needs no extra model.
 
+## Staying light
+
+After 15 minutes without a message MyAI unloads the model, unless the user chose to keep it loaded. `rest` in `settings.json` sets the
+minutes; 0 is never. The engine runs with low priority, so other programs come first. While the window is minimised, the page sleeps.
+
+## Updates
+
+At the start MyAI asks GitHub for the latest release. The installer's address must be in this project's releases, and the download must
+match the checksum GitHub gives for it. The installer itself is not signed. To make an update available, publish a release with
+`MyAI-Setup.exe` whose tag is a higher version, such as `v0.3.1`. If you publish your own version of MyAI, change the addresses at the
+top of `src/update.rs`. For tests, `MYAI_UPDATE_TEST=http://127.0.0.1:9555` asks a stand-in on this computer.
+
 ## Usage statistics
 
 `KEY` at the top of `src/usage.rs` is the PostHog project they go to, and `PLACE` its region. With an empty key MyAI never asks and never
@@ -112,6 +124,7 @@ from this computer, at http://127.0.0.1:8642. Chats are stored in the browser.
 | `src/memory.rs` | Searches old chats |
 | `src/files.rs` | Gets the text out of PDF, Word, PowerPoint and Excel files |
 | `src/settings.rs` | Remembers folders and other choices |
+| `src/update.rs` | Looks for a newer MyAI and installs it |
 | `src/usage.rs` | Sends usage statistics, if the user agreed |
 | `src/tablet.rs` | Lets a tablet in with a code |
 | `src/pair.html` | The page where a tablet enters the code |

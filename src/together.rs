@@ -147,6 +147,45 @@ pub fn complement(scores: &[Vec<f64>], mut set: Vec<usize>, mut fits: impl FnMut
     set
 }
 
+/// The computer with the memory that would be free now if none of our models (`all`) were loaded.
+pub fn refreshed(p: &Profile, all: &[Held], now: (f64, f64)) -> Profile {
+    let mut p = p.clone();
+    p.ram_free = (now.0 + all.iter().map(|h| h.ram).sum::<f64>()).min(p.ram_total);
+    if let Some(g) = &mut p.gpu {
+        if g.unified {
+            // The part of shared memory a graphics chip may use, if that much is free.
+            g.vram_free = g.vram_free.max(g.vram_total * 0.67).min(p.ram_free);
+        } else if now.1.is_finite() {
+            g.vram_free = (now.1 + all.iter().map(|h| h.gpu).sum::<f64>()).min(g.vram_total);
+        }
+    }
+    p
+}
+
+/// For a model that does not fit now: how many GiB more must be free, in steps of a half. None if
+/// it would not fit in an otherwise empty computer either.
+pub fn lacks(p: &Profile, fits: impl Fn(&Profile) -> bool) -> Option<f64> {
+    // Windows and what always runs need some too.
+    let most = p.ram_total * 0.85;
+    let with = |ram: f64, card: bool| {
+        let mut q = p.clone();
+        q.ram_free = ram;
+        if let Some(g) = &mut q.gpu {
+            if g.unified {
+                g.vram_free = g.vram_free.max(ram.min(g.vram_total * 0.67));
+            } else if card {
+                g.vram_free = g.vram_free.max(g.vram_total * 0.92);
+            }
+        }
+        fits(&q)
+    };
+    let steps = (1..).map(|i| f64::from(i) * 0.5).take_while(|x| p.ram_free + x <= most);
+    let mut steps = steps.filter(|x| with(p.ram_free + x, false));
+    // Or it takes the graphics card's memory as well, which a game may be using.
+    steps.next().or_else(|| with(most.max(p.ram_free), true).then_some(0.0))
+}
+
+/// Free memory at this moment, in GiB: ordinary, then on the graphics card.
 pub fn free_now(p: &Profile) -> (f64, f64) {
     hw::free_now(p.gpu.as_ref())
 }
@@ -165,6 +204,22 @@ mod tests {
     fn h(gpu: f64, ram: f64, kept: bool) -> Held {
         Held { gpu, ram, kept }
     }
+    #[test]
+    fn says_how_much_memory_is_missing() {
+        // 5 GiB free of 16; the card is full.
+        let p = refreshed(&pc(6.0, 16.0, false), &[], (5.0, 0.0));
+        assert_eq!((p.ram_free, p.gpu.as_ref().unwrap().vram_free), (5.0, 0.0));
+        let needs = |ram: f64, card: f64| move |q: &Profile| q.ram_free >= ram && q.gpu.as_ref().unwrap().vram_free >= card;
+        assert_eq!(lacks(&p, needs(6.2, 0.0)), Some(1.5));
+        assert_eq!(lacks(&p, needs(5.0, 4.0)), Some(0.0), "the graphics card must be freed");
+        assert_eq!(lacks(&p, needs(15.0, 0.0)), None);
+        // Memory our own models take counts as free: they can be closed.
+        let q = refreshed(&pc(6.0, 16.0, false), &[h(4.0, 3.0, false)], (5.0, 1.0));
+        assert_eq!((q.ram_free, q.gpu.unwrap().vram_free), (8.0, 5.0));
+        // A card that does not report its memory keeps the first estimate.
+        assert_eq!(refreshed(&pc(6.0, 16.0, false), &[], (5.0, f64::INFINITY)).gpu.unwrap().vram_free, 6.0);
+    }
+
     /// A model of `size` GiB that must be on the graphics card.
     fn load(p: &Profile, all: &[Held], size: f64, want: Want) -> Result<Vec<usize>, String> {
         make_room(all, want, 50.0, |stay| {

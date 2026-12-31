@@ -23,6 +23,7 @@ pub const TESTED: [&str; 4] = ["General", "Coding", "Maths", "Images"];
 /// A team must score this much more on average, or be this many times as fast
 /// without being worse at anything. Otherwise one model is simpler.
 const GAIN: f64 = 5.0;
+/// The same choice, by speed: how many times as fast.
 const FASTER: f64 = 1.5;
 /// Scores this close are treated as equal.
 const TIE: f64 = 3.0;
@@ -31,6 +32,7 @@ const WORTH: f64 = 2.0;
 
 /// The basic model's largest file, in bytes, and lowest general score.
 const BASIC: u64 = 3_500_000_000;
+/// See above: the lowest general score for a basic model.
 const ABLE: f64 = 40.0;
 
 /// A score per task, and whether there is evidence: a test, or for tasks without
@@ -79,6 +81,7 @@ pub struct Member {
 }
 
 impl Member {
+    /// What this member is for, in words: "coding, maths, everyday questions and …".
     pub fn jobs(&self) -> String {
         let basic = self.basic.then_some("everyday questions and splitting up big requests");
         self.tasks.iter().map(|t| t.to_lowercase()).chain(basic.map(String::from)).collect::<Vec<_>>().join(", ")
@@ -244,9 +247,11 @@ type Loaded = Vec<(String, u64, Plan)>;
 
 /// Twice the speed is worth this many points of accuracy, up to a speed nobody can read at.
 const DOUBLE: f64 = 10.0;
+/// Tokens per second. Beyond this, more speed earns no points.
 const PLENTY: f64 = 100.0;
 /// The faster option may be this much less accurate, and must be this much faster.
 const LOSS: f64 = 25.0;
+/// See above: how much faster the faster option must be.
 const NOTABLY: f64 = 1.2;
 
 /// The most accurate of the first `full` entries of (accuracy, speed); near ties go by speed.
