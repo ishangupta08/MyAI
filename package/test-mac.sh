@@ -70,10 +70,16 @@ echo "sd-server needs macOS $(oldest "$painter")"; find "$out/sd" -type f -o -ty
 "$painter" --help > "$out/painter.txt" 2>&1; echo "sd-server ended with $?"; head -5 "$out/painter.txt"
 check "the image engine starts" "$(grep -qi usage "$out/painter.txt" && echo yes || echo no)"
 
-# With graphics: this test Mac is virtual and hides its chip, so name one.
+# With graphics: this test Mac is virtual and hides its chip, so a stand-in for Apple's hardware report names one.
+mkdir "$out/stand-in"
+cat > "$out/stand-in/system_profiler" <<'P'
+#!/bin/sh
+echo '{"SPDisplaysDataType":[{"_name":"Apple M1","sppci_model":"Apple M1","spdisplays_mtlgpufamilysupport":"spdisplays_metal3"}]}'
+P
+chmod +x "$out/stand-in/system_profiler"
 site=http://127.0.0.1:8641
 cp "$out/MyAI.app/Contents/Resources/catalogue.json" "$out/data/"
-MYAI_PORT=8641 target/release/myai --gpu "Apple M1" --catalogue "$out/data/catalogue.json" app --no-browser > "$out/terminal.txt" 2>&1 < <(sleep 200) &
+PATH="$PWD/$out/stand-in:$PATH" MYAI_PORT=8641 target/release/myai --catalogue "$out/data/catalogue.json" app --no-browser > "$out/terminal.txt" 2>&1 < <(sleep 200) &
 for _ in $(seq 30); do [ -n "$(ask $site/api/state)" ] && break; sleep 1; done
 ask -d "{$model}" $site/api/start | head -c 300; echo
 for _ in $(seq 60); do s=$(ask $site/api/state); [ "$(has '"job":null' "$s")" = yes ] && break; sleep 2; done
@@ -81,6 +87,7 @@ echo "with graphics: ${s:0:600}"
 check "the model uses graphics" "$(grep -qE '"gpu":(0\.0*[1-9]|[1-9])' <<< "$s" && echo yes || echo no)"
 said=$(words "$(ask -m 120 -d '{"messages":[{"role":"user","content":"Say hello in five words."}]}' $site/api/chat)"); echo "answer: ${said:0:300}"
 check "it answers with graphics" "$([ -n "$said" ] && echo yes || echo no)"
+cat "$out/terminal.txt"; grep -iE "metal|offload|gpu" "$out"/data/*.log | head -20
 kill %1 2>/dev/null
 tail -40 "$out"/data/*.log > "$out/log.txt" 2>/dev/null
 exit $bad
