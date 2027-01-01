@@ -4,11 +4,15 @@
 
 Thousands of AI models are free to download, but it's hard to tell which ones your computer can handle. MyAI checks your graphics card and memory, recommends two models that will run well, and downloads the one you pick. Then you chat, as you would with ChatGPT, even offline.
 
-It can also make images, short videos and spoken audio, all on your PC. MyAI is free and open source, for Windows 10 and 11.
+It can also make images, short videos and spoken audio, all on your own computer. MyAI is free and open source, for Windows 10 and 11, with a first test version for Macs.
 
 ### [⬇ Download MyAI for Windows](https://github.com/ishangupta08/MyAI/releases/latest/download/MyAI-Setup.exe)
 
-9.1 MB, for 64-bit Windows. On a Mac or Linux, [build it yourself](#build-it-yourself).
+9.1 MB, for 64-bit Windows.
+
+### [⬇ Download MyAI for Mac (test version)](https://github.com/ishangupta08/MyAI/releases/latest/download/MyAI-Mac.dmg)
+
+6.8 MB, for Macs with an M1 or newer and macOS 14 or newer. [Read this first](#on-a-mac). On Linux, [build it yourself](#build-it-yourself).
 
 ![MyAI, a local AI chat app for Windows, answering a question](docs/chat.png)
 
@@ -135,6 +139,14 @@ Versions 0.1.0 and 0.2.0 can't do this yet. If you have one of them, close MyAI,
 
 **What does "abliterated" mean?** Someone changed the model so that it refuses fewer requests. These models are labelled, and you can hide them.
 
+## On a Mac
+
+Open `MyAI-Mac.dmg` and drag MyAI to Applications. The app isn't signed by Apple, so your Mac may block the first start. If it does, open **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
+
+This is a first test version. Chat was tested on a virtual Mac with macOS 15. Images, video, speech and voice typing haven't been tried on a Mac yet, and the engine for images and video is made for macOS 26, so it may not work on older versions. Intel Macs aren't supported.
+
+MyAI tells you when there is a new version and opens its download page. Your chats, settings and models are in `Library/Application Support/MyAI` and stay when you replace the app. If something doesn't work, please [report it](https://github.com/ishangupta08/MyAI/issues).
+
 ## Build it yourself
 
 You need [Rust](https://rustup.rs). On Windows, also install the Visual Studio Build Tools with the C++ workload.
@@ -161,7 +173,7 @@ To make the Mac app, use a Mac with Apple Silicon (M1 or newer) and macOS 14 or 
 bash package/build-mac.sh
 ```
 
-This makes `dist/MyAI-Mac.dmg`. The app isn't signed by Apple, so a Mac may block the first start. Allow it under System Settings, Privacy & Security. The engine for images and videos is made for macOS 26; on older versions it may not work. Intel Macs aren't supported, because there are no ready engines for them.
+This makes `dist/MyAI-Mac.dmg`.
 
 [How MyAI works](docs/how-it-works.md) explains how models are chosen, the terminal commands and the code.
 
@@ -180,6 +192,7 @@ MyAI is under the [MIT licence](LICENSE): you may use, change and share it, as l
 
 ### 0.4.0 (1 January 2027)
 
+- **MyAI for Mac:** a first test version for Macs with an M1 or newer.
 - **Images:** describe one and MyAI makes it, or change a picture you already have.
 - **Video:** short clips without sound. They take several minutes on a laptop, and MyAI says how long before you start.
 - **Speech:** have a text read aloud in one of eight English voices.
