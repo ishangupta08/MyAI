@@ -161,7 +161,7 @@ To make the Mac app, use a Mac with Apple Silicon (M1 or newer) and macOS 14 or 
 bash package/build-mac.sh
 ```
 
-This makes `dist/MyAI-Mac.dmg`. The app isn't signed by Apple, so a Mac may block the first start. Allow it under System Settings, Privacy & Security. Intel Macs aren't supported, because there are no ready engines for them.
+This makes `dist/MyAI-Mac.dmg`. The app isn't signed by Apple, so a Mac may block the first start. Allow it under System Settings, Privacy & Security. The engine for images and videos is made for macOS 26; on older versions it may not work. Intel Macs aren't supported, because there are no ready engines for them.
 
 [How MyAI works](docs/how-it-works.md) explains how models are chosen, the terminal commands and the code.
 
