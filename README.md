@@ -1,12 +1,14 @@
 # MyAI: run AI models on your own PC
 
-MyAI is a free, open-source Windows app for chatting with AI on your own computer. It's a private alternative to online chatbots like ChatGPT: no account, no subscription, and it works offline once you've downloaded a model.
+**Chat with AI on your own computer: no account, no subscription, and your chats stay on your PC.**
 
-Not sure which AI model your PC can handle? MyAI checks your graphics card and memory, recommends two models that will run well, and downloads the one you pick.
+Thousands of AI models are free to download, but it's hard to tell which ones your computer can handle. MyAI checks your graphics card and memory, recommends two models that will run well, and downloads the one you pick. Then you chat, as you would with ChatGPT, even offline.
+
+It can also make images, short videos and spoken audio, all on your PC. MyAI is free and open source, for Windows 10 and 11.
 
 ### [⬇ Download MyAI for Windows](https://github.com/ishangupta08/MyAI/releases/latest/download/MyAI-Setup.exe)
 
-Free, 8.7 MB, for 64-bit Windows 10 and 11. On a Mac or Linux, [build it yourself](#build-it-yourself).
+9.1 MB, for 64-bit Windows. On a Mac or Linux, [build it yourself](#build-it-yourself).
 
 ![MyAI, a local AI chat app for Windows, answering a question](docs/chat.png)
 
