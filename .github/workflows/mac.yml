@@ -28,6 +28,8 @@ jobs:
           path: dist/MyAI-Mac.dmg
       - name: Try the app
         run: bash package/test-mac.sh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Keep pictures and logs
         if: always()
         uses: actions/upload-artifact@v4
