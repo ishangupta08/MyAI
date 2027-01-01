@@ -1,7 +1,6 @@
-//! Choices that last: where models and chats are kept.
+//! Settings that last, in settings.json.
 //!
-//! They are in settings.json beside the catalogue. Projects and the key for tablets are kept there too.
-//! A missing or damaged file counts as no choices made.
+//! A missing or broken file means no choices yet.
 
 use crate::http::Res;
 use serde_json::{Value, json};
@@ -13,20 +12,20 @@ pub fn read(home: &Path) -> Value {
     serde_json::from_slice(&bytes).ok().filter(Value::is_object).unwrap_or(json!({}))
 }
 
-/// Changes one setting and leaves the others.
+/// Changes one setting.
 pub fn set(home: &Path, key: &str, value: Value) -> Res<()> {
-    // One at a time, or two changes at the same moment would undo each other.
+    // One at a time, so changes do not undo each other.
     static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let mut all = read(home);
     all[key] = value;
-    // Write beside, then swap: a crash never leaves half a file, which would forget every choice.
+    // Write beside, then swap, so a crash never leaves half a file.
     let tmp = home.join("settings.tmp");
     std::fs::write(&tmp, serde_json::to_vec_pretty(&all)?)?;
     Ok(std::fs::rename(tmp, home.join("settings.json"))?)
 }
 
-/// Checks that files can be kept in a folder, and makes it if needed.
+/// Checks that a folder can be written to. Makes it if needed.
 pub fn usable(path: &str) -> Res<PathBuf> {
     let path = Path::new(path.trim());
     if !path.is_absolute() {
@@ -40,7 +39,7 @@ pub fn usable(path: &str) -> Res<PathBuf> {
     Ok(path.into())
 }
 
-/// Folders that may hold models: the one for new downloads first, then earlier ones.
+/// Folders with models. New downloads go to the first.
 pub fn model_folders(home: &Path) -> Vec<PathBuf> {
     let all = read(home);
     let mut out: Vec<PathBuf> = all["models"].as_array().into_iter().flatten().filter_map(|x| Some(x.as_str()?.into())).collect();
@@ -51,13 +50,12 @@ pub fn model_folders(home: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// True until the user has said where models should go.
+/// True until the user picks a folder for models.
 pub fn undecided(home: &Path) -> bool {
     !read(home)["models"].is_array()
 }
 
-/// New downloads go here from now on. The earlier folders stay on the list, so the models in them keep
-/// working.
+/// Sets the folder for new downloads. Old folders keep working.
 pub fn set_model_folder(home: &Path, path: &str) -> Res<()> {
     let new = usable(path)?;
     let mut all = model_folders(home);

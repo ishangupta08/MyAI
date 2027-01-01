@@ -1,16 +1,12 @@
-//! Recommends two options for the things the user wants to do: the most accurate and a
-//! faster one. Each is a single model, or a few smaller ones if they serve better together. A small basic model comes along
-//! for everyday questions and to split up bigger requests.
+//! Picks the two cards on top of the Models page: the most accurate option and a faster one.
 //!
-//! The two cards at the top of the Models page come from here. In order, `pick`:
+//! An option is one model, or a few smaller ones that do better together. `pick`:
 //!
 //! 1. scores every model for the chosen tasks (`scores`),
-//! 2. finds the best single model, to compare with (`single`),
-//! 3. tries every pair and trio, and keeps one only if it clearly beats that single model (`sensible`,
-//! `load`),
-//! 4. takes the most accurate of all candidates (`finest`) and the best trade between speed and
-//! accuracy among the rest (`seconds`),
-//! 5. adds a small all-rounder to each if there is room for it.
+//! 2. finds the best single model (`single`),
+//! 3. tries pairs and trios, and keeps one only if it clearly wins (`sensible`, `load`),
+//! 4. takes the most accurate (`finest`) and the best trade for speed (`seconds`),
+//! 5. adds a small all-rounder if there is room.
 
 use crate::catalogue::{Catalogue, File, Model};
 use crate::fit::{self, Place, Plan, Row, Rules};
@@ -18,36 +14,33 @@ use crate::hw::{GIB, Profile};
 use crate::together::{self, CLEARLY, QUICK, Want};
 use serde::Serialize;
 
-/// Tasks with published tests. For others a model's own claim has to do.
+/// Tasks with tests. For others the maker is believed.
 pub const TESTED: [&str; 4] = ["General", "Coding", "Maths", "Images"];
-/// A team must score this much more on average, or be this many times as fast
-/// without being worse at anything. Otherwise one model is simpler.
+/// A team must score this much more, or be this much faster. Otherwise one model is simpler.
 const GAIN: f64 = 5.0;
-/// The same choice, by speed: how many times as fast.
+/// The same, by speed.
 const FASTER: f64 = 1.5;
-/// Scores this close are treated as equal.
+/// Scores this close count as equal.
 const TIE: f64 = 3.0;
-/// Each member must add this much to the average.
+/// What each member must add to the average.
 const WORTH: f64 = 2.0;
 
-/// The basic model's largest file, in bytes, and lowest general score.
+/// The largest file for the basic model, in bytes.
 const BASIC: u64 = 3_500_000_000;
-/// See above: the lowest general score for a basic model.
+/// The lowest general score for it.
 const ABLE: f64 = 40.0;
 
-/// A score per task, and whether there is evidence: a test, or for tasks without
-/// tests the publisher's claim.
+/// A score per task, and whether there is proof.
 type Scores = Vec<(f64, bool)>;
 
-/// The tasks to pick for, and how much each counts.
-/// "Nothing chosen" is turned into all tested tasks with equal weight.
+/// The tasks to pick for, and their weight.
 struct Goal {
     tasks: Vec<&'static str>,
     weight: Vec<f64>,
 }
 
 impl Goal {
-    /// Nothing chosen means everything with tests. Being good in general always counts a bit.
+    /// No choice means all tested tasks. General skill always counts a little.
     fn new(wants: &[&'static str]) -> Goal {
         let special: Vec<_> = wants.iter().copied().filter(|t| *t != "General").collect();
         if wants.is_empty() {
@@ -59,41 +52,41 @@ impl Goal {
         Goal { tasks: std::iter::once("General").chain(special).collect(), weight }
     }
 
-    /// The weighted average of the task scores: the "accuracy" on the card.
+    /// The average of the scores, by weight. The card calls it accuracy.
     fn total(&self, s: &Scores) -> f64 {
         s.iter().zip(&self.weight).map(|(x, w)| x.0 * w).sum()
     }
 }
 
-/// One model in an option. Most options have a single one.
+/// One model of an option.
 #[derive(Serialize)]
 pub struct Member {
     pub id: String,
     pub quant: String,
     pub bytes: u64,
     pub plan: Plan,
-    /// What this one is in the team for.
+    /// Its job in the team.
     pub tasks: Vec<&'static str>,
-    /// Loads its extra file for images.
+    /// Loads its image file.
     pub images: bool,
-    /// Handles everyday questions and splits up bigger requests.
+    /// Answers everyday questions and splits big requests.
     pub basic: bool,
 }
 
 impl Member {
-    /// What this member is for, in words: "coding, maths, everyday questions and …".
+    /// Its job in words.
     pub fn jobs(&self) -> String {
         let basic = self.basic.then_some("everyday questions and splitting up big requests");
         self.tasks.iter().map(|t| t.to_lowercase()).chain(basic.map(String::from)).collect::<Vec<_>>().join(", ")
     }
 }
 
-/// The score for one task, as shown in small print on the card.
+/// The score for one task, in small print.
 #[derive(Serialize)]
 pub struct Level {
     pub task: &'static str,
     pub score: f64,
-    /// False if only expected from its other results.
+    /// False if only expected.
     pub tested: bool,
 }
 
@@ -102,46 +95,44 @@ pub struct Level {
 pub enum Kind {
     Accurate,
     Faster,
-    /// Nothing decent is faster, so simply the next best.
+    /// Nothing good is faster, so the next best.
     Second,
 }
 
-/// One card: its models and the two numbers the user compares.
+/// One card: its models and two numbers.
 #[derive(Serialize)]
 pub struct Choice {
     pub kind: Kind,
     pub members: Vec<Member>,
-    /// Out of 100, over the chosen tasks.
+    /// Out of 100, for the chosen tasks.
     pub accuracy: f64,
     pub tested: bool,
-    /// Tokens per second of the slowest one that does the chosen tasks.
+    /// Tokens per second of its slowest working model.
     pub speed: f64,
     pub scores: Vec<Level>,
 }
 
-/// Scores for all of `rows`. A skill nobody tested is expected to follow the general
-/// level, and a tested one far above what its size usually reaches is cut back.
+/// Scores for all `rows`. Untested skills follow the general level; scores too good for the size are cut.
 fn scores(c: &Catalogue, rows: &[Row], goal: &Goal, eyes: impl Fn(&Model) -> u64) -> Vec<Scores> {
     let quality = fit::quality(c);
     let mut seen = std::collections::HashSet::new();
     let known: Vec<&Model> = c.models.iter()
         .filter(|m| m.params > 0 && seen.insert(m.original.as_deref().unwrap_or(&m.id))).collect();
-    // A line, and how far the points usually are from it.
+    // A line, and the usual distance from it.
     let trend = |points: Vec<(f64, f64)>| fit::line(&points).map(|(a, b)| {
         let off: f64 = points.iter().map(|(x, s)| (s - a * x - b).powi(2)).sum();
         (a, b, (off / points.len() as f64).sqrt())
     });
-    // The logarithm of the size, because each doubling adds about the same number of points.
+    // The logarithm of the size: each doubling adds about the same.
     let size = |m: &Model| (m.params.max(1) as f64).ln();
     let usual = trend(known.iter().filter_map(|m| Some((size(m), fit::quality_of(&quality, m)?))).collect());
-    // Two trends per task: what models of a size usually reach (`cap`), and what a model's general
-    // level lets one expect for this task (`expect`).
+    // Two trends per task: what this size reaches (`cap`), and what the general level suggests (`expect`).
     let lines: Vec<_> = goal.tasks.iter().map(|t| {
         let sizes = known.iter().filter_map(|m| Some((size(m), *m.skills.get(*t)?))).collect();
         let levels = known.iter().filter_map(|m| Some((fit::quality_of(&quality, m)?, *m.skills.get(*t)?))).collect();
         (trend(sizes), trend(levels))
     }).collect();
-    // As for the best single model: one test is not enough where others have two.
+    // One test is not enough where others have two.
     let two = rows.iter().any(|r| r.quality.is_some() && r.model.scores.len() >= 2);
     rows.iter().map(|r| {
         let m = r.model;
@@ -150,7 +141,7 @@ fn scores(c: &Catalogue, rows: &[Row], goal: &Goal, eyes: impl Fn(&Model) -> u64
             ("General", _) => (general.unwrap_or(0.0), general.is_some()),
             ("Images", _) if eyes(m) == 0 => (0.0, true),
             (_, Some(s)) => (cap.map_or(*s, |(a, b, off)| s.min(a * size(m) + b + off)), true),
-            // Expected with care, so that a real test is worth more.
+            // Guess low, so a real test is worth more.
             (t, None) if TESTED.contains(&t) =>
                 (general.zip(*expect).map_or(0.0, |(g, (a, b, off))| (a * g + b - off).clamp(0.0, 100.0)), false),
             (t, None) => {
@@ -166,17 +157,17 @@ fn scores(c: &Catalogue, rows: &[Row], goal: &Goal, eyes: impl Fn(&Model) -> u64
     }).collect()
 }
 
-/// The member that is best at each task.
+/// The best member for each task.
 fn roles(set: &[usize], s: &[Scores]) -> Vec<usize> {
     (0..s[set[0]].len()).map(|t| *set.iter().rev().max_by(|a, b| s[**a][t].0.total_cmp(&s[**b][t].0)).unwrap()).collect()
 }
 
-/// Accuracy of a set, with every task done by the member that does it best.
+/// Accuracy of a set, each task done by its best member.
 fn mean(set: &[usize], s: &[Scores], goal: &Goal) -> f64 {
     goal.total(&roles(set, s).iter().enumerate().map(|(t, i)| s[*i][t]).collect())
 }
 
-/// Every member earns its place with a test result, and nothing gets clearly worse than `one`.
+/// Each member proves its worth, and nothing gets much worse than `one`.
 fn sensible(set: &[usize], one: &Scores, s: &[Scores], goal: &Goal) -> bool {
     let best = roles(set, s);
     let earns = |i: &usize| {
@@ -186,16 +177,16 @@ fn sensible(set: &[usize], one: &Scores, s: &[Scores], goal: &Goal) -> bool {
     (0..best.len()).all(|t| s[best[t]][t].0 > one[t].0 - CLEARLY) && set.iter().all(earns)
 }
 
-/// Fast enough to accept: quick in any case, or not much slower than the single best model.
+/// Fast, or not much slower than the best single model.
 fn quick(slowest: f64, one: f64) -> bool {
     slowest >= QUICK || slowest >= one * 0.8
 }
 
-/// Loads the whole set at once. Lighter versions are used if that keeps all on the graphics card.
+/// Loads the whole set at once, lighter if that fits the card.
 fn load(p: &Profile, r: &Rules, models: &[Model]) -> Option<Vec<(String, u64, Plan)>> {
     let slowest = |x: &[(String, u64, Plan)]| x.iter().map(|m| m.2.speed[1]).fold(f64::MAX, f64::min);
     let mut found: Option<Vec<_>> = None;
-    // The lightest first: if those don't fit, nothing does.
+    // The lightest first. If those do not fit, nothing does.
     let mut fits = true;
     for bits in [4, 8, 6, 5, 4] {
         if !fits {
@@ -207,7 +198,7 @@ fn load(p: &Profile, r: &Rules, models: &[Model]) -> Option<Vec<(String, u64, Pl
             let mut free = together::beside(p, &held, &stay, (f64::INFINITY, f64::INFINITY), Want::Keep);
             free.disk_free -= out.iter().map(|x: &(String, u64, Plan)| x.1 as f64 / GIB).sum::<f64>();
             let mut m = m.clone();
-            // Some come only in heavier versions.
+            // Some exist only in heavier versions.
             let least = m.files.iter().map(|f| f.bits).min().unwrap_or(0);
             m.files.retain(|f| f.bits <= bits.max(least));
             let Ok((f, plan)) = fit::choose(&free, &m, r) else { break };
@@ -218,7 +209,7 @@ fn load(p: &Profile, r: &Rules, models: &[Model]) -> Option<Vec<(String, u64, Pl
             fits = bits != 4;
             continue;
         }
-        // On the first round, heavier versions may still fit as well.
+        // In the first round, try heavier versions too.
         if out.iter().all(|x| x.2.place == Place::Gpu) && (found.is_some() || bits != 4) {
             return Some(out);
         }
@@ -229,7 +220,7 @@ fn load(p: &Profile, r: &Rules, models: &[Model]) -> Option<Vec<(String, u64, Pl
     found
 }
 
-/// The best single model for these tasks: like `fit::best`, the fastest of those about as good.
+/// The best single model: the fastest of the good ones.
 fn single(rows: &[Row], s: &[Scores], goal: &Goal, r: &Rules) -> Option<usize> {
     let sure = |i: &usize| rows[*i].plan.speed[0] >= r.min_speed;
     let known: Vec<usize> = (0..rows.len()).filter(|&i| s[i].iter().any(|x| x.1 && x.0 > 0.0)).collect();
@@ -242,19 +233,19 @@ fn single(rows: &[Row], s: &[Scores], goal: &Goal, r: &Rules) -> Option<usize> {
     close.into_iter().filter(|&i| speed(i) >= fastest * 0.9).max_by(|&a, &b| goal.total(&s[a]).total_cmp(&goal.total(&s[b])))
 }
 
-/// Version, file size and plan of each model in a set.
+/// Version, size and plan of each model.
 type Loaded = Vec<(String, u64, Plan)>;
 
-/// Twice the speed is worth this many points of accuracy, up to a speed nobody can read at.
+/// Points that double speed is worth.
 const DOUBLE: f64 = 10.0;
-/// Tokens per second. Beyond this, more speed earns no points.
+/// Tokens per second. More speed earns nothing.
 const PLENTY: f64 = 100.0;
-/// The faster option may be this much less accurate, and must be this much faster.
+/// How much less accurate the faster option may be.
 const LOSS: f64 = 25.0;
-/// See above: how much faster the faster option must be.
+/// How much faster it must be.
 const NOTABLY: f64 = 1.2;
 
-/// The most accurate of the first `full` entries of (accuracy, speed); near ties go by speed.
+/// The most accurate of the first `full` entries. Close ones go by speed.
 fn finest(all: &[(f64, f64)], full: usize) -> Option<usize> {
     let all = &all[..full];
     let top = all.iter().map(|x| x.0).fold(f64::MIN, f64::max);
@@ -263,7 +254,7 @@ fn finest(all: &[(f64, f64)], full: usize) -> Option<usize> {
     near().filter(|&i| all[i].1 >= fastest * 0.9).max_by(|&a, &b| all[a].partial_cmp(&all[b]).unwrap())
 }
 
-/// The rest as a second option, best first: good trades among the faster ones, then others.
+/// The rest for the second option, best trades first.
 fn seconds(all: &[(f64, f64)], first: usize) -> Vec<(usize, Kind)> {
     let one = all[first];
     let mut out: Vec<_> = (0..all.len()).filter(|&i| i != first).map(|i| {
@@ -276,8 +267,7 @@ fn seconds(all: &[(f64, f64)], first: usize) -> Vec<(usize, Kind)> {
     out.into_iter().map(|x| (x.3, x.4)).collect()
 }
 
-/// Two options for this computer and `wants`; nothing means a bit of everything.
-/// `eyes` gives the size of a model's extra file for images, or 0.
+/// Two options for this computer and `wants`. `eyes` gives the size of the image file, or 0.
 pub fn pick(p: &Profile, c: &Catalogue, rows: &[Row], r: &Rules, wants: &[&'static str], eyes: impl Fn(&Model) -> u64) -> Vec<Choice> {
     let goal = Goal::new(wants);
     let s = scores(c, rows, &goal, &eyes);
@@ -288,7 +278,7 @@ pub fn pick(p: &Profile, c: &Catalogue, rows: &[Row], r: &Rules, wants: &[&'stat
     let alone = s[one].clone();
     let solo = goal.total(&alone);
     let view = goal.tasks.iter().position(|t| *t == "Images");
-    // Models with something to show for at least one of the tasks.
+    // Models with a result for a chosen task.
     let useful: Vec<usize> = (0..rows.len()).filter(|&i| s[i].iter().any(|x| x.1 && x.0 > 0.0)).collect();
     let quality = fit::quality(c);
     // Small all-rounders, best first.
@@ -298,7 +288,7 @@ pub fn pick(p: &Profile, c: &Catalogue, rows: &[Row], r: &Rules, wants: &[&'stat
     let mut needed = useful.clone();
     needed.extend(basics.iter().chain([&one]).filter(|i| !useful.contains(i)));
     needed.dedup();
-    // Only what planning needs, so trying many sets is quick.
+    // Only what planning needs, to be quick.
     let light: std::collections::HashMap<usize, Model> = needed.iter().map(|&i| {
         let mut m = Model { files: vec![], ..rows[i].model.clone() };
         m.files = rows[i].model.files.iter().filter(|f| f.bits >= r.min_bits && f.bits <= 8)
@@ -308,8 +298,7 @@ pub fn pick(p: &Profile, c: &Catalogue, rows: &[Row], r: &Rules, wants: &[&'stat
     let smallest = |i: usize| light[&i].files.iter().map(|f| f.bytes as f64 / GIB).fold(f64::INFINITY, f64::min);
     let least: std::collections::HashMap<usize, f64> = needed.iter().map(|&i| (i, smallest(i))).collect();
     let room = p.ram_free + p.gpu.as_ref().filter(|g| !g.unified).map_or(0.0, |g| g.vram_free);
-    // All pairs and trios. That can be a great many, so sets that cannot fit or cannot win are dropped
-    // before the slow part, planning them together.
+    // All pairs and trios. Drop hopeless ones before the slow planning.
     let mut sets = vec![];
     for (n, &a) in useful.iter().enumerate() {
         for (k, &b) in useful.iter().enumerate().skip(n + 1) {
@@ -321,7 +310,7 @@ pub fn pick(p: &Profile, c: &Catalogue, rows: &[Row], r: &Rules, wants: &[&'stat
     let mut sets: Vec<_> = sets.into_iter().map(|x| (mean(&x, &s, &goal), x)).collect();
     sets.sort_by(|a, b| b.0.total_cmp(&a.0));
 
-    // The models of a set, with the file for images only for the one that will read images.
+    // Only the model that reads images gets its image file.
     let models = |set: &[usize], best: &[usize]| -> Vec<Model> {
         set.iter().map(|&i| {
             let mut m = light[&i].clone();
@@ -329,20 +318,20 @@ pub fn pick(p: &Profile, c: &Catalogue, rows: &[Row], r: &Rules, wants: &[&'stat
             m
         }).collect()
     };
-    // Best score first. The search stops as soon as the scores fall behind a set that works.
+    // Best first. Stop when scores fall behind a set that works.
     let mut pick: Option<((std::cmp::Reverse<usize>, f64), Vec<usize>, Vec<_>)> = None;
     let mut top = f64::MIN;
     for (score, mut set) in sets {
-        // About as good as the best one that fits: then fewer and faster is better.
+        // Nearly as good: fewer and faster wins.
         if score < top - 1.5 {
             break;
         }
         let best = roles(&set, &s);
-        // The all-rounder gets the first choice of memory.
+        // The all-rounder gets memory first.
         set.sort_by_key(|i| *i != best[0]);
         let Some(plans) = load(p, r, &models(&set, &best)) else { continue };
         let slowest = plans.iter().map(|x| x.2.speed[1]).fold(f64::MAX, f64::min);
-        // A better answer that takes far longer is no improvement.
+        // Better but far slower is no gain.
         if !quick(slowest, rows[one].plan.speed[1]) {
             continue;
         }
@@ -356,7 +345,7 @@ pub fn pick(p: &Profile, c: &Catalogue, rows: &[Row], r: &Rules, wants: &[&'stat
             pick = Some((rank, set, plans));
         }
     }
-    // All single models that surely run well enough, and the set.
+    // All good single models, and the set.
     let plain = |i: usize| (vec![i], vec![(rows[i].quant.to_string(), rows[i].bytes, rows[i].plan.clone())]);
     let sure = |i: &usize| rows[*i].plan.speed[0] >= r.min_speed;
     let any = useful.iter().any(sure);
@@ -376,12 +365,12 @@ pub fn pick(p: &Profile, c: &Catalogue, rows: &[Row], r: &Rules, wants: &[&'stat
         }
     }
     let speed = |plans: &Loaded| plans.iter().map(|x| x.2.speed[1]).fold(f64::MAX, f64::min);
-    // From here on each candidate is two numbers: accuracy and speed.
+    // Now each candidate is accuracy and speed.
     let marks: Vec<_> = all.iter().map(|(set, plans)| (mean(set, &s, &goal), speed(plans))).collect();
 
-    // Small enough in its lightest version, even if a better one fits here.
+    // Small in its lightest version.
     let small = |i: &usize| least[i] * GIB <= BASIC as f64;
-    // Fills in a card, with a small all-rounder if one fits without slowing the others down.
+    // Fills in a card. Adds a small all-rounder if it slows nothing.
     let finish = |(set, plans): (Vec<usize>, Loaded), kind: Kind| {
         let (mut set, mut plans) = (set, plans);
         let best = roles(&set, &s);
@@ -389,11 +378,11 @@ pub fn pick(p: &Profile, c: &Catalogue, rows: &[Row], r: &Rules, wants: &[&'stat
         let mut basic = set.iter().copied().find(|i| basics.contains(i) && small(i));
         let doing = set.len();
         if basic.is_none() {
-            // One more, if it slows nothing down much.
+            // One more, if it slows nothing much.
             for &b in basics.iter().filter(|b| small(b)) {
                 let with: Vec<usize> = set.iter().copied().chain([b]).collect();
                 let mut both = models(&with, &best);
-                // Never a heavier version than the one already chosen.
+                // Never heavier than already chosen.
                 for (m, had) in both.iter_mut().zip(&plans) {
                     m.files.retain(|f| f.bytes <= had.1);
                 }
@@ -421,10 +410,10 @@ pub fn pick(p: &Profile, c: &Catalogue, rows: &[Row], r: &Rules, wants: &[&'stat
     let Some(first) = finest(&marks, full) else { return vec![] };
     let ids = |c: &Choice| c.members.iter().map(|m| m.id.clone()).collect::<std::collections::BTreeSet<_>>();
     let one = finish(all[first].clone(), Kind::Accurate);
-    // Really another option, not the same models again.
+    // Must be different models.
     let other = seconds(&marks, first).into_iter()
         .filter(|(i, _)| all[*i].0 != all[first].0).map(|(i, kind)| finish(all[i].clone(), kind)).find(|c| ids(c) != ids(&one))
-        // The basic model may have changed the speeds.
+        // The basic model may change the speeds.
         .map(|c| Choice { kind: if c.speed >= one.speed * NOTABLY { Kind::Faster } else { Kind::Second }, ..c });
     [one].into_iter().chain(other).collect()
 }

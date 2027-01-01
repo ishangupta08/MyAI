@@ -1,16 +1,16 @@
-//! MyAI finds out which AI models a computer can run, and runs them.
+//! MyAI finds the AI models a computer can run, and runs them.
 //!
-//! This file holds the commands typed in a terminal. `myai app` is the one most people use; it opens
-//! the browser page. The work itself is done elsewhere, and this is a good order to read it in:
+//! This file holds the terminal commands. `myai app` opens the page in the browser. Read the rest in this
+//! order:
 //!
-//! - hw.rs looks at the computer,
-//! - catalogue.rs collects the models from Hugging Face, with gguf.rs reading their files,
-//! - fit.rs estimates memory and speed (the formula),
-//! - team.rs and together.rs choose models, alone or in sets,
-//! - run.rs downloads a model and starts the engine,
-//! - app.rs answers the browser page, which is app.html, and window.rs shows it in a window of its own,
-//! - chats.rs, memory.rs, projects.rs, skills.rs and files.rs look after what the user writes, and
-//! tablet.rs lets a tablet in.
+//! - hw.rs looks at the computer.
+//! - catalogue.rs collects the models, gguf.rs reads their files.
+//! - fit.rs estimates memory and speed.
+//! - team.rs and together.rs choose models.
+//! - run.rs downloads and starts them. create.rs and tasks.rs make images, audio and video.
+//! - app.rs answers the page, app.html. window.rs shows it in a window.
+//! - chats.rs, memory.rs, projects.rs, skills.rs and files.rs keep what the user writes.
+//! - tablet.rs lets a tablet in.
 
 use myai::{app, catalogue, fit, http, hw, run, team};
 use catalogue::Catalogue;
@@ -70,9 +70,20 @@ struct Machine {
     ram_bandwidth: Option<f64>,
 }
 
-// What the terminal program can do. The lines starting with /// below are also its help text.
+// The commands. The /// lines are also the help text.
 #[derive(Subcommand)]
 enum Command {
+    /// For the installer: where the installed program keeps its data
+    #[command(hide = true)]
+    DataFolder {
+        #[arg(long)]
+        from: PathBuf,
+        #[arg(long)]
+        to: PathBuf,
+        /// A file for the reason if it does not work
+        #[arg(long)]
+        say: PathBuf,
+    },
     /// Show what this computer offers
     Scan {
         /// Save the profile to a file you can edit
@@ -138,18 +149,20 @@ enum Command {
         /// Extra abliterated models to read
         #[arg(long, default_value_t = 300)]
         abliterated: usize,
+        /// Only read the hand-picked models again and keep the rest of the list
+        #[arg(long)]
+        add: bool,
     },
 }
 
-// Builds the computer to plan for: this one, a saved one, or one described with options such as --gpu
-// "RTX 4090". Whatever has to be assumed goes into the notes.
+// Builds the computer to plan for: this one, a saved one, or a described one.
 impl Machine {
     /// Another computer than this one.
     fn described(&self) -> bool {
         self.profile.is_some() || self.gpu.is_some() || self.ram.is_some() || self.ram_bandwidth.is_some()
     }
 
-    /// The computer to plan for: from a file, or this one with the parts the user described put in place.
+    /// The computer to plan for, from a file or from the options.
     fn profile(&self) -> Res<Profile> {
         if let Some(path) = &self.profile {
             return Ok(serde_json::from_slice(&std::fs::read(path)?)?);
@@ -183,8 +196,7 @@ impl Machine {
         Ok(p)
     }
 
-    // A graphics card known only by name. Its speed comes from the table; the kind of card decides
-    // which engine it would use.
+    // Only the name is known: the table gives its speed, the maker its engine.
     fn described_gpu(&self, name: &str, p: &Profile) -> Res<Gpu> {
         let lower = name.to_lowercase();
         let has = |words: &[&str]| words.iter().any(|w| lower.contains(w));
@@ -195,7 +207,7 @@ impl Machine {
             .or_else(|| hw::separate(name).then_some(hw::SLOW_GPU))
             .ok_or_else(|| format!("\"{name}\" is not in the GPU list; add --gpu-bandwidth"))?;
         let (total, free) = if unified {
-            // macOS lets the GPU use about two thirds to three quarters.
+            // macOS gives graphics two thirds to three quarters.
             (p.ram_total, p.ram_free.min(p.ram_total * 0.67))
         } else {
             let v = self.vram.ok_or("add --vram, the GPU's memory in GB")?;
@@ -235,7 +247,7 @@ fn show(p: &Profile) {
     p.notes.iter().for_each(|n| println!("Note  {n}"));
 }
 
-// Test results in one line, such as "GPQA 60, MMLU-Pro 71".
+// Scores in one line: "GPQA 60, MMLU-Pro 71".
 fn score(m: &catalogue::Model) -> String {
     if m.scores.is_empty() {
         return "not tested".into();
@@ -243,7 +255,7 @@ fn score(m: &catalogue::Model) -> String {
     m.scores.iter().map(|(k, v)| format!("{k} {v:.0}")).collect::<Vec<_>>().join(", ")
 }
 
-// Prints one line of the list, with a warning for anything the user should know first.
+// Prints one model, with warnings.
 fn print_row(r: &Row, min_speed: f64) {
     let [lo, _, hi] = r.plan.speed;
     let mut flags = vec![];
@@ -265,7 +277,7 @@ fn print_row(r: &Row, min_speed: f64) {
     );
 }
 
-// Runs the command and turns any problem into one readable line.
+// Runs the command. Problems become one clear line.
 fn main() {
     if let Err(e) = run() {
         eprintln!("error: {e}");
@@ -277,7 +289,7 @@ fn main() {
 fn run() -> Res<()> {
     let cli = Cli::parse();
     let mut rules = Rules { context: cli.context, min_speed: cli.min_speed, min_bits: cli.min_bits, speeds: vec![], used: vec![] };
-    // Models, engine and measured speeds live beside the catalogue.
+    // Models, engine and speeds are beside the catalogue.
     let folder = cli.catalogue.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let load = || -> Res<Catalogue> {
         let bytes = std::fs::read(&cli.catalogue)
@@ -285,6 +297,14 @@ fn run() -> Res<()> {
         Ok(serde_json::from_slice(&bytes)?)
     };
     match &cli.command {
+        Command::DataFolder { from, to, say } => {
+            let program = std::env::current_exe()?;
+            let done = myai::home::settle(program.parent().ok_or("the program has no folder")?, &from, &to);
+            if let Err(e) = &done {
+                std::fs::write(say, format!("\u{feff}{e}"))?;
+            }
+            done?;
+        }
         Command::Scan { save } => {
             let p = cli.machine.profile()?;
             show(&p);
@@ -294,14 +314,14 @@ fn run() -> Res<()> {
         }
         Command::Recommend { limit, no_abliterated, licence, task, json } => {
             let mut c = load()?;
-            // Before filtering: speeds measured on any model correct the others.
+            // Before filtering: every measured model helps.
             let p = cli.machine.profile()?;
             rules.speeds = run::speeds(folder, &p, &c, cli.context);
             rules.used = run::used(folder, &p);
             c.models.retain(|m| {
                 !(*no_abliterated && m.abliterated) && (licence.is_empty() || licence.contains(&m.licence))
             });
-            // The basic model may not be made for the task, so this looks at all of them.
+            // The basic model may not fit the task, so check all.
             let mut wants = vec![];
             let all = fit::recommend(&p, &c, &rules);
             if let Some(t) = task {
@@ -370,7 +390,7 @@ fn run() -> Res<()> {
                 (Some(name), _) => {
                     let want = name.to_lowercase();
                     let hits: Vec<_> = c.models.iter().filter(|m| m.id.to_lowercase().contains(&want)).collect();
-                    // An exact name wins; otherwise the most downloaded match.
+                    // An exact name first, then the most downloaded match.
                     let m = hits.iter().find(|m| m.id.to_lowercase() == want).or(hits.first());
                     let m = *m.ok_or_else(|| format!("\"{name}\" is not in the catalogue"))?;
                     let (f, plan) = match quant {
@@ -436,10 +456,10 @@ fn run() -> Res<()> {
                 println!("\n{} more match; use a longer name", hits.len() - 5);
             }
         }
-        Command::Build { limit, abliterated } => {
-            // Unchanged models are reused, so a nightly run reads only what is new.
-            let c = catalogue::build(*limit, *abliterated, load().unwrap_or_default())?;
-            // Write beside, then swap: a failed build leaves yesterday's file alone.
+        Command::Build { limit, abliterated, add } => {
+            // Unchanged models are reused.
+            let c = catalogue::build(*limit, *abliterated, *add, load().unwrap_or_default())?;
+            // Write beside, then swap, so a failure keeps the old file.
             let tmp = cli.catalogue.with_extension("tmp");
             std::fs::write(&tmp, serde_json::to_vec(&c)?)?;
             std::fs::rename(&tmp, &cli.catalogue)?;

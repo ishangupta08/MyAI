@@ -47,6 +47,45 @@ documents, word for word. **Use past chats** does the same with your other chats
 exchange, load only what is needed) comes from [MemPalace](https://github.com/MemPalace/mempalace). The search here goes by words,
 not by meaning, and needs no extra model.
 
+## Model files you add yourself
+
+MyAI can use a GGUF file that is already on the computer. It reads the settings at the start of the file to work out the memory it needs,
+and refuses files that are cut off, are not GGUF or cannot chat. `settings.json` remembers only where the file is. Removing it from the
+list leaves the file alone. Such a model has no test scores. If its folder holds no other model, a `mmproj` file beside it is used for
+reading images. Usage statistics say "own file" instead of its name.
+
+## Images, video and speech
+
+`data/create.json` lists the models for this, the preferred one last within each kind, with the address, size and checksum of every file. A model is made of
+several files that work one after the other: one reads your words, one makes the picture, one turns it into pixels. The list is part of
+the program, so a change needs a new build.
+
+MyAI compares each model with this computer's memory:
+
+- **Graphics card:** the largest file and its working memory fit on the card. The other files wait in RAM for their turn.
+- **Graphics card and RAM:** the largest file doesn't fit on the card, but everything fits in both together. Slower.
+- **Processor:** no usable graphics card. Images are slow, speech is fine, and video isn't offered.
+
+It suggests the best model of the first kind, otherwise the smallest that runs at all. For this it assumes that Windows and a few
+programs take about a third of the RAM. Before it starts, it looks at the memory that is really free. If the chat model is in the way, it
+is unloaded and comes back with the next message.
+
+The Models page also names the best chat model for each task, whether it fits or not (`leaders` in `src/fit.rs`). They are ranked by published scores. For coding, maths and images only models with a test of that skill count, and it is averaged with the general score if there is one. Image, video and speech models have no common test, so their order in `data/create.json` decides.
+
+Images and videos are made by [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), one fixed release of it, because
+its interface still changes. Speech is made by llama.cpp. For video, MyAI lets the engine skip rounds that would change little (`easycache`), which halved the time. Long texts are read in pieces of about 400 letters and joined. What was made is
+kept in the folder `created` beside the chats, and the model is unloaded after five minutes without use. The log is `create.log`.
+
+`make` in `settings.json` lists what is switched on. Without it there are no sections, no models are offered and nothing is made; the program refuses such requests too.
+
+### The queue
+
+Everything made in Image, Audio and Video is a task in `created/tasks.json`: what was asked, the model, the project, the chat it was
+planned in, and later the file. One thread works through the list and ends when nothing is left. It waits while an answer is being written or a model
+is downloading. After a restart the queue is paused, so that opening MyAI never starts hours of work by itself.
+
+To turn a chat into tasks, the chat model lists what was planned as JSON, in a fixed form the engine enforces. The user checks that list before anything is added.
+
 ## Staying light
 
 After 15 minutes without a message MyAI unloads the model, unless the user chose to keep it loaded. `rest` in `settings.json` sets the
@@ -74,6 +113,7 @@ in a skill are not run or read. `$ARGUMENTS` in the instructions stands for the 
 
 ```
 myai build                 # make the list of models (needs internet)
+myai build --add           # only read the hand-picked models again, which takes seconds
 myai recommend             # best model for this computer
 myai app                   # choose a model and chat, in the browser
 myai run qwen3.5-4b        # download one model and chat with it
@@ -122,6 +162,10 @@ from this computer, at http://127.0.0.1:8642. Chats are stored in the browser.
 | `src/app.html` | The browser page itself |
 | `src/chats.rs` | Saves, lists and exports chats |
 | `src/memory.rs` | Searches old chats |
+| `src/home.rs` | Where the installed program keeps its data, and moving it |
+| `src/create.rs` | Makes images, videos and speech |
+| `src/tasks.rs` | The queue of things to make, and the list of finished ones |
+| `data/create.json` | The models for that |
 | `src/files.rs` | Gets the text out of PDF, Word, PowerPoint and Excel files |
 | `src/settings.rs` | Remembers folders and other choices |
 | `src/update.rs` | Looks for a newer MyAI and installs it |

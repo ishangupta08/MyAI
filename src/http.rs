@@ -1,9 +1,7 @@
-//! Web requests: rate limits, lists and large downloads.
+//! Web requests and downloads.
 //!
-//! Everything this program fetches from the internet passes through here: lists and small files with
-//! `get`, models and the engine with `download`. The only sites asked are Hugging Face for models and
-//! GitHub for the engine. The one thing sent elsewhere is usage statistics, if the user agreed: see usage.rs.
-//! update.rs asks GitHub for newer versions of MyAI.
+//! Hugging Face has the models, GitHub the engines and updates. Usage statistics go elsewhere, only if the user
+//! agreed: see usage.rs.
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -13,18 +11,18 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::time::Duration;
 
-/// The result of anything that can go wrong: a value, or a message for the user.
+/// A value, or an error message for the user.
 pub type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 /// Where the models come from.
 pub const HUB: &str = "https://huggingface.co";
 
-/// The address of a file in a fixed revision, so that it cannot change between listing and downloading.
+/// The address of a file in one fixed version.
 pub fn file_url(id: &str, sha: &str, path: &str) -> String {
     let path = path.replace('%', "%25").replace(' ', "%20").replace('#', "%23").replace('?', "%3F");
     format!("{HUB}/{id}/resolve/{sha}/{path}")
 }
 
-/// The connection, a Hugging Face token if set, and the download chunk size.
+/// The connection, a Hugging Face token if set, and the chunk size.
 pub struct Http {
     agent: ureq::Agent,
     token: Option<String>,
@@ -32,7 +30,7 @@ pub struct Http {
     pub progress: Progress,
 }
 
-/// Lets another thread watch and stop downloads.
+/// Lets others watch and stop a download.
 #[derive(Default)]
 pub struct Progress {
     pub bytes: AtomicU64,
@@ -40,6 +38,7 @@ pub struct Progress {
 }
 
 impl Http {
+    /// A connection with time limits, and the token from HF_TOKEN.
     pub fn new() -> Self {
         let agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
@@ -48,7 +47,7 @@ impl Http {
         Http { agent: agent.into(), token: std::env::var("HF_TOKEN").ok(), step: 16 << 20, progress: Progress::default() }
     }
 
-    /// GET with an optional range of bytes (first, count); waits out rate limits.
+    /// Gets a page or a part of a file. Waits if the site asks for it.
     pub fn get(&self, url: &str, range: Option<(u64, u64)>) -> Res<(Vec<u8>, Option<String>)> {
         let mut last = String::new();
         for attempt in 0..5 {
@@ -95,15 +94,25 @@ impl Http {
         Err(last.into())
     }
 
-    /// Fetches a page of data.
+    /// Gets a page of data.
     pub fn json(&self, url: &str) -> Res<Value> {
         Ok(serde_json::from_slice(&self.get(url, None)?.0)?)
     }
 
-    /// Models from Hugging Face, most downloaded first, page after page until there are `limit`.
-    pub fn list(&self, query: &str, limit: usize) -> Res<Vec<Value>> {
+    /// The facts to ask for about each model.
+    fn fields() -> String {
         let fields = ["downloads", "tags", "gated", "pipeline_tag", "sha", "gguf", "createdAt", "lastModified"];
-        let expand: String = fields.iter().map(|f| format!("&expand[]={f}")).collect();
+        fields.iter().map(|f| format!("&expand[]={f}")).collect()
+    }
+
+    /// One model, with the same facts.
+    pub fn model(&self, id: &str) -> Res<Value> {
+        self.json(&format!("{HUB}/api/models/{id}?{}", &Self::fields()[1..]))
+    }
+
+    /// The most downloaded models, up to `limit`.
+    pub fn list(&self, query: &str, limit: usize) -> Res<Vec<Value>> {
+        let expand = Self::fields();
         let mut url = Some(format!(
             "{HUB}/api/models?{query}&sort=downloads&direction=-1&limit={}{expand}",
             limit.min(500)
@@ -118,22 +127,21 @@ impl Http {
         Ok(out)
     }
 
-    /// Downloads in chunks over several connections. An interrupted download
-    /// continues where it stopped. The file gets its name only if the checksum fits.
+    /// Downloads a file in chunks. Continues after a break. Checks it before giving it its name.
     pub fn download(&self, url: &str, path: &Path, bytes: u64, sha256: &str) -> Res<()> {
         let step = self.step;
         std::fs::create_dir_all(path.parent().ok_or("bad path")?)?;
         let beside = |ext: &str| PathBuf::from(format!("{}.{ext}", path.display()));
         let (part, notes) = (beside("part"), beside("progress"));
         let chunks = bytes.div_ceil(step) as usize;
-        // One byte per finished chunk, after the checksum they belong to.
+        // One byte per finished chunk, after its checksum.
         let mut done = std::fs::read(&notes).unwrap_or_default();
         if done.len() != 64 + chunks || &done[..64] != sha256.as_bytes() || !part.exists() {
             done = [sha256.as_bytes(), &vec![0; chunks]].concat();
             std::fs::write(&notes, &done)?;
             std::fs::File::create(&part)?.set_len(bytes)?;
         }
-        // Only the chunks that are still missing.
+        // Only the missing chunks.
         let todo: Vec<usize> = (0..chunks).filter(|i| done[64 + i] == 0).collect();
         let size = |i: usize| step.min(bytes - i as u64 * step);
         let had: u64 = (0..chunks).filter(|i| done[64 + i] != 0).map(size).sum();
@@ -147,8 +155,7 @@ impl Http {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let start = std::time::Instant::now();
         std::thread::scope(|s| {
-            // Six connections at a time. Each takes the next chunk, writes it to its place in the file
-            // and ticks it off.
+            // Six at a time: take a chunk, write it, tick it off.
             for _ in 0..6 {
                 s.spawn(|| {
                     while let Some(&i) = todo.get(next.fetch_add(1, Relaxed)) {
@@ -192,7 +199,7 @@ impl Http {
         Ok(std::fs::remove_file(&notes)?)
     }
 
-    /// One chunk, asked for again if it comes back too short.
+    /// One chunk. Asks again if it is too short.
     fn chunk(&self, url: &str, from: u64, count: u64) -> Res<Vec<u8>> {
         for _ in 0..3 {
             let data = self.get(url, Some((from, count)))?.0;
@@ -204,7 +211,7 @@ impl Http {
     }
 }
 
-/// The file's SHA-256, a fingerprint that changes if a single byte does.
+/// The SHA-256 of a file, its fingerprint.
 fn checksum(path: &Path) -> Res<String> {
     let mut file = std::fs::File::open(path)?;
     let mut hash = Sha256::new();

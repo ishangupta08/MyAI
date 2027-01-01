@@ -1,18 +1,15 @@
-//! What this computer can offer a model right now.
+//! Looks at this computer: memory, its speed, disk space and graphics card.
 //!
-//! Everything the formula needs to know about a computer ends up in a `Profile`: memory, how fast that
-//! memory is, free disk space and the graphics card. Speeds are measured where possible. For a graphics
-//! card whose speed cannot be read, a table of known cards is used.
+//! Speeds are measured if possible. Otherwise a table of known cards helps.
 
 use llmfit_core::hardware::{GpuBackend, SystemSpecs, gpu_memory_bandwidth_gbps};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-/// Bytes in a GiB, the unit for memory. Files on disk are given in GB of a thousand million bytes.
+/// Bytes in a GiB, used for memory. Files use GB.
 pub const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 
-/// Editable: save it with `scan --save`, change it, pass it to `--profile`.
-/// Memory is in GiB, bandwidth in GB/s.
+/// The computer. Memory in GiB, speed in GB/s. Save it with `scan --save`, load it with `--profile`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Profile {
     pub cpu: String,
@@ -21,14 +18,13 @@ pub struct Profile {
     pub ram_free: f64,
     pub ram_bandwidth: f64,
     pub disk_free: f64,
-    /// The one GPU models are planned for. Several cards are not added up.
+    /// The one graphics card to plan for.
     pub gpu: Option<Gpu>,
     #[serde(default)]
     pub notes: Vec<String>,
 }
 
-/// A graphics card. `bandwidth` is how many GB it reads from its memory per second, the number that
-/// decides how fast a model writes.
+/// A graphics card. `bandwidth` is the GB it reads per second, which sets the speed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Gpu {
     pub name: String,
@@ -36,11 +32,11 @@ pub struct Gpu {
     pub vram_total: f64,
     pub vram_free: f64,
     pub bandwidth: f64,
-    /// Shares system RAM instead of having its own memory.
+    /// Shares the RAM.
     pub unified: bool,
 }
 
-/// Looks at this computer. The notes collect everything that had to be assumed, so the user can see it.
+/// Looks at this computer. `notes` lists what was assumed.
 pub fn probe() -> Profile {
     if let Some(p) = quick() {
         return p;
@@ -49,7 +45,7 @@ pub fn probe() -> Profile {
     let mut notes = vec![];
     let mut ram_free = specs.available_ram_gb;
     let mut ram_total = specs.total_ram_gb;
-    // Inside a container the limit set for it counts, not the memory of the whole machine.
+    // In a container, its own limit counts.
     let mut system = sysinfo::System::new();
     system.refresh_memory();
     if let Some(c) = system.cgroup_limits() {
@@ -57,7 +53,7 @@ pub fn probe() -> Profile {
         ram_total = ram_total.min(c.total_memory as f64 / GIB);
     }
     let ram_bandwidth = ram_speed(ram_free);
-    // No NVIDIA card, or `quick` would have answered: the name and a table have to do.
+    // Not NVIDIA: use the name and a table.
     let gpu = other_gpu(&specs, ram_free, &mut notes);
     if gpu.is_none() {
         notes.push("No usable GPU identified; planning for the CPU".into());
@@ -77,8 +73,7 @@ pub fn probe() -> Profile {
     }
 }
 
-/// The same for a computer with an NVIDIA card, in about a second. The card is asked directly, while
-/// `probe` has to run several slow commands to find any other kind. None if there is no such card.
+/// The same for NVIDIA cards, in about a second. None without one.
 pub fn quick() -> Option<Profile> {
     let gpu = nvidia()?;
     let mut system = sysinfo::System::new();
@@ -101,18 +96,17 @@ pub fn quick() -> Option<Profile> {
     })
 }
 
-/// Reads memory the way a model does, on every core, and returns GB/s.
-/// Median of five short rounds, about a second in all.
+/// Measures RAM speed in GB/s, on all cores. The middle of five short rounds.
 fn ram_speed(ram_free: f64) -> f64 {
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    // Large enough to miss the CPU cache, small enough for a tiny computer.
-    let total = (ram_free * GIB / 4.0).clamp(32e6, 1e9) as usize;
+    // Larger than the processor cache, but small for the computer.
+    let total = (threads as f64 * 16e6).clamp(64e6, 512e6).min(ram_free * GIB / 4.0).max(32e6) as usize;
     let data = vec![1u64; total / 8];
     let mut rounds: Vec<f64> = (0..5)
         .map(|_| {
             let start = std::time::Instant::now();
             let mut passes = 0;
-            while passes == 0 || start.elapsed().as_secs_f64() < 0.15 {
+            while passes == 0 || start.elapsed().as_secs_f64() < 0.05 {
                 std::thread::scope(|s| {
                     for part in data.chunks(data.len().div_ceil(threads)) {
                         s.spawn(|| std::hint::black_box(part.iter().fold(0u64, |a, b| a.wrapping_add(*b))));
@@ -127,8 +121,7 @@ fn ram_speed(ram_free: f64) -> f64 {
     rounds[2]
 }
 
-/// Memory free at this moment, in GiB: ordinary, and on this graphics card.
-/// Cards that don't report it count as endless, so other limits apply.
+/// Free memory now, in GiB: RAM and this card. Endless if the card does not say.
 pub fn free_now(gpu: Option<&Gpu>) -> (f64, f64) {
     let mut system = sysinfo::System::new();
     system.refresh_memory();
@@ -139,13 +132,12 @@ pub fn free_now(gpu: Option<&Gpu>) -> (f64, f64) {
         free.filter_map(|d| Some(d.memory_info().ok()?.free as f64 / GIB)).reduce(f64::max)
     };
     let cuda = gpu.is_some_and(|g| g.backend == "CUDA");
-    // Inside a container its own limit counts.
+    // In a container, its own limit counts.
     let limit = system.cgroup_limits().map_or(u64::MAX, |c| c.free_memory);
     (system.available_memory().min(limit) as f64 / GIB, cuda.then(card).flatten().unwrap_or(f64::INFINITY))
 }
 
-/// NVML gives free memory and enough to work out bandwidth for any NVIDIA card,
-/// including laptop parts that name-based tables leave out.
+/// Asks an NVIDIA card for its memory and speed.
 fn nvidia() -> Option<Gpu> {
     use nvml_wrapper::{Nvml, enum_wrappers::device::Clock};
     let nvml = Nvml::init().ok()?;
@@ -156,7 +148,7 @@ fn nvidia() -> Option<Gpu> {
             let name = d.name().ok()?;
             let measured = || {
                 let bytes = d.memory_bus_width().ok()? as f64 / 8.0;
-                // The reported clock is half the data rate.
+                // The real rate is twice the clock.
                 Some(bytes * d.max_clock_info(Clock::Memory).ok()? as f64 * 2.0 / 1000.0)
             };
             Some(Gpu {
@@ -171,8 +163,8 @@ fn nvidia() -> Option<Gpu> {
         .max_by(|a, b| a.vram_free.total_cmp(&b.vram_free))
 }
 
-/// AMD, Intel and Apple graphics. Graphics built into an ordinary processor are left out: they share
-/// its memory, so they are no faster than the processor itself. Apple's are the exception.
+/// AMD, Intel and Apple cards. Built-in graphics are left out: they are no faster than the processor. Apple is
+/// the exception.
 fn other_gpu(specs: &SystemSpecs, ram_free: f64, notes: &mut Vec<String>) -> Option<Gpu> {
     let g = specs.gpus.iter().find(|g| g.vram_gb.is_some())?;
     let Some(bandwidth) = gpu_speed(&g.name).or_else(|| separate(&g.name).then_some(SLOW_GPU)) else {
@@ -184,7 +176,7 @@ fn other_gpu(specs: &SystemSpecs, ram_free: f64, notes: &mut Vec<String>) -> Opt
     }
     let per_card = g.vram_gb?;
     let vram_free = if g.unified_memory {
-        // Apple caps what the GPU may take from shared memory.
+        // Apple limits what graphics may take.
         specs.gpu_available_gb.unwrap_or(per_card * 0.67).min(ram_free)
     } else if let Some(f) = g.free_vram_gb {
         f / g.count.max(1) as f64
@@ -208,15 +200,14 @@ fn other_gpu(specs: &SystemSpecs, ram_free: f64, notes: &mut Vec<String>) -> Opt
     })
 }
 
-/// Slower than nearly any graphics card with its own memory.
+/// Slower than almost any real card.
 pub const SLOW_GPU: f64 = 100.0;
 
-/// Memory speed in GB/s by name: an exact match in our table (see data/NOTICE.md),
-/// then llmfit's looser one, then a few Intel cards both leave out.
+/// Memory speed by card name: our table, then llmfit, then a few Intel cards.
 pub fn gpu_speed(name: &str) -> Option<f64> {
-    /// Brings names to one form: "NVIDIA GeForce RTX 4090" and "RTX 4090" both become "rtx4090".
+    /// Makes names alike: "NVIDIA GeForce RTX 4090" becomes "rtx4090".
     fn plain(name: &str) -> String {
-        /// Words that say nothing about which card it is.
+        /// Words that do not name the card.
         const SKIP: [&str; 13] = [
             "nvidia", "geforce", "amd", "radeon", "intel", "apple", "graphics", "generation", "edition", "gpu", "tm", "r", "gddr6x",
         ];
@@ -226,7 +217,7 @@ pub fn gpu_speed(name: &str) -> Option<f64> {
     }
     let table = include_str!("../data/gpu_speeds.tsv").lines().filter_map(|l| l.split_once('\t'));
     let want = plain(name);
-    // Two cards that differ only in a skipped word: take the slower.
+    // Two cards fit: take the slower.
     let exact = table.filter(|(n, _)| plain(n) == want).filter_map(|(_, s)| s.trim().parse().ok()).min_by(f64::total_cmp);
     let arc = [("a380", 186.0), ("a580", 512.0), ("a750", 512.0), ("a770", 512.0), ("b570", 380.0), ("b50", 224.0)];
     let lower = name.to_lowercase();
@@ -236,14 +227,14 @@ pub fn gpu_speed(name: &str) -> Option<f64> {
     })
 }
 
-/// Is this a card with its own memory, not graphics built into the CPU?
+/// Does the card have its own memory?
 pub fn separate(name: &str) -> bool {
     let n = name.to_lowercase();
     let cards = ["rtx", "gtx", "rx ", "radeon pro", "instinct", "tesla", "quadro", "arc a", "arc b", "arc pro"];
     cards.iter().any(|c| n.contains(c))
 }
 
-/// Free space on the disk that holds a folder.
+/// Free space on a disk.
 pub fn disk_free(place: &Path) -> f64 {
     let here = std::path::absolute(place).unwrap_or_default();
     sysinfo::Disks::new_with_refreshed_list()

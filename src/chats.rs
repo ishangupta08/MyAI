@@ -1,8 +1,8 @@
-//! Chats on disk: a history of all of them, and folders with one chat and everything in it.
+//! Saves chats on disk.
 //!
-//! Every chat is one JSON file in the "history" folder, saved after each answer. "Export" writes a
-//! second, readable copy with the pictures, documents and code as separate files. Notes made by
-//! "Compact chat" go to a third place, "compact".
+//! Each chat is a JSON file in "history". Export writes a readable copy with its files. Notes from "Compact
+//! chat"
+//! go to "compact".
 
 use crate::http::Res;
 use crate::settings;
@@ -18,40 +18,51 @@ use std::time::SystemTime;
 /// One chat as it is stored.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Chat {
-    /// Starts with date and time, so names sort by age.
+    /// Starts with the date, so names sort by age.
     pub id: String,
     pub title: String,
     pub messages: Vec<Message>,
     /// Skills that stay on in this chat.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skills: Vec<String>,
-    /// Id of the project it belongs to, if any.
+    /// Its project, if any.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub project: String,
 }
 
-/// One message with everything that belongs to it.
+/// One message and its files.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Message {
-    /// "user", "assistant", or "note": a summary that stands in for everything before it.
+    /// "user", "assistant", or "note" for a summary of what came before.
     pub role: String,
     pub content: String,
     think: String,
     by: String,
     error: String,
-    /// Pictures as data addresses.
+    /// Pictures as data.
     images: Vec<String>,
     pub files: Vec<Attached>,
-    /// Tokens read and written, and the seconds it took. Only the page looks inside.
+    /// Files made for this message, kept in "created".
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub made: Vec<Made>,
+    /// Tokens and seconds. Only the page reads this.
     #[serde(skip_serializing_if = "Value::is_null")]
     used: Value,
-    /// Name and text of the skill used with this message.
+    /// The skill used here: name and text.
     #[serde(skip_serializing_if = "Value::is_null")]
     skill: Value,
 }
 
-/// A document: the text the model read, not the file itself.
+/// Something made: its kind and file name. No name means it failed.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Made {
+    pub kind: String,
+    pub file: String,
+}
+
+/// A document: the text the model read.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Attached {
@@ -59,11 +70,11 @@ pub struct Attached {
     pub text: String,
     /// Such as "3 pages".
     info: String,
-    /// How much of it fitted in the model's memory, in percent.
+    /// How much fitted in the model's memory, in percent.
     part: u8,
 }
 
-/// Where chats are kept: the chosen folder, or `chats` beside the catalogue.
+/// The chats folder.
 pub fn folder(home: &Path) -> Res<PathBuf> {
     Ok(match settings::read(home)["chats"].as_str() {
         Some(x) => x.into(),
@@ -76,8 +87,7 @@ pub fn set_folder(home: &Path, path: &str) -> Res<()> {
     settings::set(home, "chats", json!(settings::usable(path)?))
 }
 
-/// Where a chat is stored. The id comes from the page, so anything that could lead outside the folder
-/// is refused.
+/// The file of a chat. Refuses ids that lead outside the folder.
 fn file(home: &Path, id: &str) -> Res<PathBuf> {
     let plain = id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
     if !plain || id.is_empty() || id.len() > 40 {
@@ -86,20 +96,19 @@ fn file(home: &Path, id: &str) -> Res<PathBuf> {
     Ok(folder(home)?.join("history").join(format!("{id}.json")))
 }
 
-/// The folder of a chat saved on its own. Its name starts with the chat's id.
+/// The folder of an exported chat. Starts with the chat's id.
 fn saved(home: &Path, id: &str) -> Option<PathBuf> {
     let start = format!("{id} ");
     let all = std::fs::read_dir(folder(home).ok()?).ok()?.flatten();
     all.map(|e| e.path()).find(|p| p.is_dir() && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&start)))
 }
 
-/// Chats already read, with the time and size of their files. If neither changed, the chat has not
-/// either.
+/// Chats already read, with the time and size of their files.
 type Known = HashMap<PathBuf, (Option<SystemTime>, u64, Arc<Chat>)>;
 
-/// Every chat in the history, without pictures. Only files that changed are read again.
+/// Every chat without pictures. Reads only changed files.
 pub fn all(home: &Path) -> Res<Vec<Arc<Chat>>> {
-    // Kept for as long as MyAI runs.
+    // Kept while MyAI runs.
     static KNOWN: LazyLock<Mutex<Known>> = LazyLock::new(Default::default);
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
     let dir = folder(home)?.join("history");
@@ -110,7 +119,7 @@ pub fn all(home: &Path) -> Res<Vec<Arc<Chat>>> {
         let chat = match known.remove(&path) {
             Some(x) if (x.0, x.1) == stamp => x.2,
             _ => {
-                // Anything else in the folder is not ours.
+                // Other files are not ours.
                 let Some(mut c) = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Chat>(&b).ok()) else {
                     continue;
                 };
@@ -129,16 +138,17 @@ pub fn all(home: &Path) -> Res<Vec<Arc<Chat>>> {
     Ok(out)
 }
 
-/// The history panel: every chat with its title, and whether an export or notes exist.
+/// The history list: titles, and whether an export or notes exist.
 pub fn list(home: &Path) -> Res<Value> {
-    // Exported chats and notes have names that start with the chat's id.
+    // Exports and notes start with the chat's id.
     let ids = |dir: PathBuf| -> HashSet<String> {
         let names = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned());
         names.filter_map(|n| Some(n.split_once(' ')?.0.to_string())).collect()
     };
     let (saved, notes) = (ids(folder(home)?), ids(folder(home)?.join("compact")));
     let chats: Vec<Value> = all(home)?.iter().map(|c| json!({
-        "id": c.id, "title": c.title, "saved": saved.contains(&c.id), "notes": notes.contains(&c.id), "project": c.project,
+        "id": c.id, "title": c.title, "saved": saved.contains(&c.id), "notes": notes.contains(&c.id), "made": c.messages.iter().any(|m| m.made.iter().any(|x| !x.file.is_empty())),
+        "project": c.project,
     })).collect();
     Ok(json!({ "folder": folder(home)?, "chats": chats }))
 }
@@ -150,7 +160,7 @@ fn notes(home: &Path, id: &str) -> Option<PathBuf> {
     all.map(|e| e.path()).find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&start)))
 }
 
-/// Writes the notes that stand in for a chat. Later notes include the earlier ones, so they replace them.
+/// Saves the notes of a chat. New notes replace old ones.
 pub fn compact(home: &Path, c: &Chat, text: &str) -> Res<PathBuf> {
     file(home, &c.id)?;
     let dir = folder(home)?.join("compact");
@@ -176,13 +186,13 @@ pub fn open(home: &Path, id: &str) -> Res<Value> {
 pub fn keep(home: &Path, c: &Chat) -> Res<()> {
     let path = file(home, &c.id)?;
     std::fs::create_dir_all(path.parent().ok_or("bad folder")?)?;
-    // Write beside, then swap: a crash never leaves half a chat.
+    // Write beside, then swap, so a crash never leaves half a chat.
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, serde_json::to_vec(c)?)?;
     Ok(std::fs::rename(tmp, path)?)
 }
 
-/// Removes a chat from the history. A copy saved on its own stays.
+/// Deletes a chat from the history. Exports stay.
 pub fn delete(home: &Path, id: &str) -> Res<()> {
     Ok(std::fs::remove_file(file(home, id)?)?)
 }
@@ -219,7 +229,7 @@ fn ending(language: &str) -> &'static str {
     }
 }
 
-/// The fenced code in an answer: language and text.
+/// The code blocks in an answer: language and text.
 fn code(text: &str) -> Vec<(String, String)> {
     let (mut out, mut now) = (vec![], None::<(String, String)>);
     for line in text.lines() {
@@ -239,7 +249,7 @@ fn code(text: &str) -> Vec<(String, String)> {
     out
 }
 
-/// Writes one chat to its own folder: the text, the pictures and each piece of code.
+/// Exports a chat: text, pictures and code as files.
 pub fn save(home: &Path, c: &Chat) -> Res<PathBuf> {
     keep(home, c)?;
     let dir = saved(home, &c.id).unwrap_or(folder(home)?.join(format!("{} {}", c.id, plain(&c.title))));
@@ -263,6 +273,13 @@ pub fn save(home: &Path, c: &Chat) -> Res<PathBuf> {
             std::fs::write(dir.join(&name), &f.text)?;
             text.push_str(&format!("[{}]({name})\n\n", f.name.replace(['[', ']', '\n'], " ")));
         }
+        for x in m.made.iter().filter(|x| !x.file.is_empty()) {
+            // A file may be gone. Save the rest.
+            if std::fs::copy(crate::create::file(home, &x.file)?, dir.join(&x.file)).is_ok() {
+                let mark = if x.kind == "image" { "!" } else { "" };
+                text.push_str(&format!("{mark}[{} made for this]({})\n\n", x.kind, x.file));
+            }
+        }
         if let Some(name) = m.skill["name"].as_str() {
             text.push_str(&format!("`/{name}` "));
         }
@@ -276,30 +293,36 @@ pub fn save(home: &Path, c: &Chat) -> Res<PathBuf> {
     Ok(dir)
 }
 
-/// Asks for a folder in the system's own window. None if the user cancels.
-pub fn browse() -> Res<Option<String>> {
+/// Opens the system's window to choose a folder or file. None if cancelled.
+pub fn browse(file: bool) -> Res<Option<String>> {
     let mut cmd = match std::env::consts::OS {
         "windows" => {
             let mut c = Command::new("powershell");
-            c.args(["-NoProfile", "-STA", "-Command",
+            let (window, answer) = if file {
+                ("OpenFileDialog -Property @{Title='Choose a model file';Filter='Model files (*.gguf)|*.gguf|All files|*.*'}", "FileName")
+            } else {
+                ("FolderBrowserDialog -Property @{Description='Choose a folder'}", "SelectedPath")
+            };
+            c.args(["-NoProfile", "-STA", "-Command", &format!(
                 "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; \
-                 $o=New-Object Windows.Forms.Form -Property @{TopMost=$true}; \
-                 $d=New-Object Windows.Forms.FolderBrowserDialog -Property @{Description='Choose a folder'}; \
-                 if($d.ShowDialog($o) -eq 'OK'){[Console]::Write($d.SelectedPath)}"]);
+                 $o=New-Object Windows.Forms.Form -Property @{{TopMost=$true}}; \
+                 $d=New-Object Windows.Forms.{window}; \
+                 if($d.ShowDialog($o) -eq 'OK'){{[Console]::Write($d.{answer})}}")]);
             c
         }
         "macos" => {
             let mut c = Command::new("osascript");
-            c.args(["-e", "POSIX path of (choose folder with prompt \"Choose a folder\")"]);
+            let what = if file { "file with prompt \"Choose a model file\"" } else { "folder with prompt \"Choose a folder\"" };
+            c.args(["-e", &format!("POSIX path of (choose {what})")]);
             c
         }
         _ => {
             let mut c = Command::new("zenity");
-            c.args(["--file-selection", "--directory"]);
+            c.arg("--file-selection").args((!file).then_some("--directory"));
             c
         }
     };
-    let out = crate::run::quiet(&mut cmd).output().map_err(|_| "no folder window here; type the location instead")?;
+    let out = crate::run::quiet(&mut cmd).output().map_err(|_| "no window to choose from here; type the location instead")?;
     let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
     Ok(Some(path).filter(|p| !p.is_empty()))
 }
@@ -325,17 +348,20 @@ mod tests {
         };
         c.messages[0].images = vec!["data:image/jpeg;base64,aGk=".into()];
         c.messages[0].files = vec![Attached { name: "../a.pdf".into(), text: "Report".into(), ..Default::default() }];
+        let made = crate::create::store(&home, "image", "png", b"picture").unwrap();
+        c.messages[1].made = vec![Made { kind: "image".into(), file: made.clone() }, Made { kind: "video".into(), file: "gone.webm".into() }];
         let dir = save(&home, &c).unwrap();
+        assert_eq!(std::fs::read(dir.join(&made)).unwrap(), b"picture");
         assert_eq!(std::fs::read(dir.join("file-1.txt")).unwrap(), b"Report");
         assert_eq!(dir, place.join("2026-12-30-1530-ab12 Sort a list"));
         assert_eq!(std::fs::read(dir.join("image-1.jpg")).unwrap(), b"hi");
         assert_eq!(std::fs::read_to_string(dir.join("code-1.py")).unwrap(), "print(1)\n");
         assert!(dir.join("code-2.txt").exists());
         assert!(std::fs::read_to_string(dir.join("chat.md")).unwrap().contains("![Image 1](image-1.jpg)"));
-        // A new title does not make a second folder.
+        // A new title makes no second folder.
         c.title = "Other".into();
         assert_eq!(save(&home, &c).unwrap(), dir);
-        assert_eq!(list(&home).unwrap()["chats"][0], json!({ "id": c.id, "title": "Other", "saved": true, "notes": false, "project": "p1" }));
+        assert_eq!(list(&home).unwrap()["chats"][0], json!({ "id": c.id, "title": "Other", "saved": true, "notes": false, "made": true, "project": "p1" }));
         assert_eq!(open(&home, &c.id).unwrap()["messages"][0]["content"], "sort");
         let md = compact(&home, &c, "- one").unwrap();
         assert_eq!(md, place.join("compact").join("2026-12-30-1530-ab12 Other.md"));

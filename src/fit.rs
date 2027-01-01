@@ -1,22 +1,15 @@
 //! Can this computer run a model, how fast, and which one is best?
 //!
-//! This is the formula. Four ideas explain most of it:
+//! How the formula works:
 //!
-//! A model writes its answer in tokens, pieces of about three quarters of a word. For every token the
-//! computer reads through the model's file once more, so the time per token is mostly file size
-//! divided by memory speed.
+//! - A model reads its whole file for every token, so time is about file size divided by memory speed.
+//! - The chat takes memory too. The code calls it "kv".
+//! - A graphics card reads its memory much faster than the processor reads RAM.
+//! - A "mixture of experts" model reads only a few of its experts per token, so it is fast for its size.
 //!
-//! The conversation takes memory too. The model stores a set of numbers for each token it has seen. The
-//! code calls this "kv", short for keys and values.
-//!
-//! A graphics card reads its own memory several times faster than the processor reads ordinary memory.
-//! A model that fits on the card is quick; one that has to spill over is slower.
-//!
-//! Some models are a "mixture of experts": most of the file is made of experts, and only a few of them
-//! are read per token. That is why a 9 GB model can be faster than a 5 GB one.
-//!
-//! Read `plan_with` for memory and speed, `estimate` for the correction with real measurements,
-//! `choose` for picking a version of one model, and `recommend` for the list of all of them.
+//! `plan_with` works out memory and speed, `estimate` corrects them with real measurements, `choose` picks a
+//! version
+//! and `recommend` lists all models.
 
 use crate::catalogue::{Catalogue, File, Model};
 use crate::hw::{GIB, Profile};
@@ -26,15 +19,14 @@ use std::collections::HashMap;
 
 /// Share of free memory a model may use.
 const MEMORY_SHARE: f64 = 0.9;
-/// Engine buffers, in GiB. Measured 0.21 for a 4B and 0.37 for a 15B model;
-/// this keeps a margin for larger ones.
+/// Memory for the engine, in GiB. Measured 0.21 to 0.37; this leaves a margin.
 const OVERHEAD: f64 = 0.6;
 
-/// Extra seconds for each layer whose experts sit in RAM while the rest runs on
-/// the GPU: the work goes to the CPU and back. Measured on one laptop.
+/// Extra seconds per layer when experts sit in RAM. Measured on one laptop.
 const HANDOFF: f64 = 0.000_9;
 
-/// What the user asks for, plus what this computer has already shown it can do.
+/// The user's limits, and what was measured here.
+#[derive(Clone)]
 pub struct Rules {
     pub context: u64,
     pub min_speed: f64,
@@ -46,12 +38,13 @@ pub struct Rules {
 }
 
 impl Default for Rules {
+    /// A chat of 8192 tokens, 8 tokens per second, 4 bits.
     fn default() -> Self {
         Rules { context: 8192, min_speed: 8.0, min_bits: 4, speeds: vec![], used: vec![] }
     }
 }
 
-/// Where a model runs: all on the graphics card, shared with ordinary memory, or on the processor only.
+/// Where a model runs: graphics card, card and RAM, or processor.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Place {
     Gpu,
@@ -59,8 +52,7 @@ pub enum Place {
     Cpu,
 }
 
-/// The formula's answer for one file on one computer: where it goes, how much memory it takes and how
-/// fast it should be.
+/// The result for one file: where it runs, its memory and its speed.
 #[derive(Debug, Clone, Serialize)]
 pub struct Plan {
     pub place: Place,
@@ -70,7 +62,7 @@ pub struct Plan {
     pub context: u64,
     /// Tokens per second: slow end, middle, fast end.
     pub speed: [f64; 3],
-    /// The formula's speed for an empty chat, before and after real speeds correct it.
+    /// Speed for an empty chat, before and after the correction.
     pub empty: f64,
     pub corrected_empty: f64,
     /// Settings for the engine.
@@ -78,47 +70,44 @@ pub struct Plan {
     pub cpu_expert_layers: u64,
 }
 
-/// Raise this when `plan` predicts different speeds, so old measurements are
-/// compared with the new prediction.
+/// Raise this when the formula changes, so old measurements still compare.
 pub const FORMULA: u32 = 1;
 
-/// How a device turns memory speed into tokens: the share of the rated speed it
-/// reaches, extra seconds per layer, and more per mixture-of-experts layer.
-/// GPU values are fitted to the published runs in data/benchmarks.tsv.
+/// How well a device uses its memory speed: share reached, extra seconds per layer, and more per expert layer.
+/// Fitted to data/benchmarks.tsv.
 fn device(backend: &str, name: &str) -> (f64, f64, f64) {
     let name = name.to_lowercase();
     match backend {
         "CUDA" => (0.76, 0.000_020, 0.000_045),
-        // An Ultra is two chips; the time to coordinate them adds up per layer.
+        // An Ultra is two chips. That costs time per layer.
         "Metal" if name.contains("ultra") => (0.98, 0.000_100, 0.000_095),
         "Metal" => (0.92, 0.000_050, 0.000_055),
-        // Mostly measured on one card family (RX 9070 XT, R9700).
+        // Mostly from one card family.
         "ROCm" | "Vulkan" if ["radeon", "amd", "rx "].iter().any(|n| name.contains(n)) => (0.96, 0.000_060, 0.000_015),
-        // Measured: 0.55 with the engine's default threads, 0.64 with all of them.
+        // 0.55 measured with the default threads.
         "CPU" => (0.55, 0.0, 0.000_2),
-        // Nothing to check Intel cards against yet, so stay careful.
+        // No data for Intel cards, so be careful.
         _ => (0.50, 0.0, 0.000_2),
     }
 }
 
-/// Errors with the smallest shortfall if the file does not fit anywhere.
+/// Plans a file. The error says how much memory is missing.
 pub fn plan(p: &Profile, m: &Model, f: &File, context: u64) -> Result<Plan, String> {
     plan_with(p, m, f, context, None)
 }
 
-/// `real` is the memory this file was seen to take with this conversation length, in GiB.
+/// `real` is the memory this file really took, in GiB.
 fn plan_with(p: &Profile, m: &Model, f: &File, context: u64, real: Option<f64>) -> Result<Plan, String> {
-    // Part 1: how much memory is needed. A model cannot use a longer conversation than it was built
-    // for.
+    // Part 1: memory. No model goes beyond its longest chat.
     let h = &m.header;
     let context = if h.context > 0 { context.min(h.context) } else { context };
     let weights = f.bytes as f64;
-    // The engine keeps the window plus one batch of 512 tokens.
+    // The engine keeps the window plus 512 tokens.
     let windowed = context.min((h.window + 512).next_multiple_of(256));
     let kv = ((h.kv_per_token * context + h.window_kv_per_token * windowed) * 2) as f64; // 16-bit values
-    // A little above what was measured, within what engines can plausibly need.
+    // A little above the measured value, within reason.
     let overhead = real.map_or(OVERHEAD, |r| (r * 1.03 - (weights + kv + m.vision_bytes as f64) / GIB).clamp(0.2, 2.0));
-    // What cannot be moved off the card: the engine's own buffers and the part that reads images.
+    // What must stay on the card: engine memory and the image part.
     let fixed = overhead * GIB + m.vision_bytes as f64;
     let need = weights + kv + fixed;
 
@@ -129,11 +118,10 @@ fn plan_with(p: &Profile, m: &Model, f: &File, context: u64, real: Option<f64>) 
         0.0 // unknown layout: assume everything is read
     };
     let used = if expert_share > 0.0 { h.experts_used as f64 / h.experts as f64 } else { 1.0 };
-    // "Dense" is the part read for every token. Of the experts, only the share `used` is.
+    // "Dense" is read for every token. Of the experts, only `used`.
     let (dense, experts) = (weights * (1.0 - expert_share), weights * expert_share);
 
-    // Part 2: where it goes. Try the graphics card, then card plus ordinary memory, then ordinary
-    // memory alone. On computers with shared memory (Apple) splitting gains nothing, so it is skipped.
+    // Part 2: place. Try the card, then card and RAM, then RAM. Apple shares its memory, so no split.
     let ram = p.ram_free * MEMORY_SHARE * GIB;
     let vram = p.gpu.as_ref().map_or(0.0, |g| g.vram_free * MEMORY_SHARE * GIB);
     let unified = p.gpu.as_ref().is_some_and(|g| g.unified);
@@ -149,20 +137,18 @@ fn plan_with(p: &Profile, m: &Model, f: &File, context: u64, real: Option<f64>) 
         return Err(format!("needs {:.1} GB, {:.1} GB usable", need / GIB, have / GIB));
     };
 
-    // Part 3: how fast it is. First, how many bytes each side reads per token.
-    // The engine keeps always-read weights on the GPU and spills experts first.
+    // Part 3: speed. Count the bytes each side reads per token. Experts leave the card first.
     let gpu_dense = on_gpu.min(dense);
     let gpu_read = gpu_dense + (on_gpu - gpu_dense) * used;
     let cpu_experts = (experts - (on_gpu - gpu_dense)).max(0.0);
     let cpu_read = (dense - gpu_dense) + cpu_experts * used;
     let gpu = p.gpu.as_ref().filter(|_| on_gpu > 0.0);
     let (eff, layer, moe_layer) = gpu.map_or(device("CPU", ""), |g| device(&g.backend, &g.name));
-    // Some models run part of their layers several times per token.
+    // Some models run layers several times.
     let layers = h.layers.max(1) as f64;
     let runs = h.runs.max(h.layers) as f64;
     let again = runs / layers;
-    // Seconds for one token: bytes read divided by the speed each device really reaches, plus a little
-    // fixed time per layer. The conversation is read as well, so a fuller chat is slower.
+    // Seconds per token: bytes divided by real speed, plus time per layer. A fuller chat is slower.
     let seconds = |context_read: f64| {
         let (g, c) = if gpu.is_some() { (context_read, 0.0) } else { (0.0, context_read) };
         let gpu_time = gpu.map_or(0.0, |d| (gpu_read * again + g) / (d.bandwidth * 1e9 * eff));
@@ -175,11 +161,9 @@ fn plan_with(p: &Profile, m: &Model, f: &File, context: u64, real: Option<f64>) 
         };
         gpu_time + cpu_time + fixed + handoff
     };
-    // How far off the estimate may be. Splitting a model is harder to predict than running it in one
-    // place.
+    // The margin of error. A split is harder to predict.
     let spread = if place == Place::Gpu { 0.2 } else { 0.35 };
-    // Part 4: the same plan as settings the engine understands, which counts in layers rather than
-    // bytes.
+    // Part 4: the same plan in layers, as the engine wants it.
     let mixed = experts > 0.0;
     let gpu_share = if mixed { gpu_dense / dense } else { on_gpu / weights };
     Ok(Plan {
@@ -199,10 +183,9 @@ fn plan_with(p: &Profile, m: &Model, f: &File, context: u64, real: Option<f64>) 
     })
 }
 
-/// `plan`, corrected by real speeds. A speed measured for this very file replaces
-/// the estimate; others shift it by how far off the formula usually is here.
+/// `plan`, corrected by real speeds. A speed for this file replaces the estimate; others shift it.
 pub fn estimate(p: &Profile, m: &Model, f: &File, r: &Rules) -> Result<Plan, String> {
-    // If this file ran here before, use the memory it really took.
+    // Use the memory it really took before.
     let sees = m.vision_bytes > 0;
     let used = r.used.iter().find(|u| u.model == m.id && u.quant == f.quant && u.images == sees && u.asked == r.context);
     let mut plan = plan_with(p, m, f, r.context, used.map(|u| u.gpu + u.ram))?;
@@ -213,8 +196,7 @@ pub fn estimate(p: &Profile, m: &Model, f: &File, r: &Rules) -> Result<Plan, Str
         plan.corrected_empty = s.real;
         return Ok(plan);
     }
-    // Otherwise see how far off the formula was for other models on this computer, take the middle
-    // value, and shift this estimate by the same factor.
+    // Shift by the middle error of other models here.
     let mut ratios: Vec<f64> = same_place().filter(|s| s.estimate > 0.0).map(|s| s.real / s.estimate).collect();
     ratios.sort_by(f64::total_cmp);
     if let Some(ratio) = ratios.get(ratios.len() / 2) {
@@ -225,16 +207,13 @@ pub fn estimate(p: &Profile, m: &Model, f: &File, r: &Rules) -> Result<Plan, Str
     Ok(plan)
 }
 
-/// The version to run, or why there is none. Staying on the GPU matters most,
-/// then being surely fast enough, then the least compression up to 8 bits:
-/// beyond that a file doubles in size for no visible gain.
+/// Picks the version to run, or says why none. First the graphics card, then speed, then quality up to 8 bits.
 pub fn choose<'a>(p: &Profile, m: &'a Model, r: &Rules) -> Result<(&'a File, Plan), String> {
     if !m.runs {
         return Err(format!("no runtime: the engine cannot load \"{}\" models", m.header.arch));
     }
     let mut why = format!("only comes in versions below {} bits", r.min_bits);
-    // Above 16 bits adds size without adding quality. Files are largest first,
-    // so the last reason recorded belongs to the smallest allowed version.
+    // Above 16 bits adds only size. Files are sorted largest first, so the last reason is for the smallest.
     let mut pick: Option<((bool, bool, bool), &File, Plan)> = None;
     for f in m.files.iter().filter(|f| f.bits >= r.min_bits && f.bits <= 16) {
         why = match estimate(p, m, f, r) {
@@ -246,9 +225,7 @@ pub fn choose<'a>(p: &Profile, m: &'a Model, r: &Rules) -> Result<(&'a File, Pla
                 format!("not enough disk space for {:.1} GB", f.bytes as f64 / GIB)
             }
             Ok(plan) => {
-                // Compared from left to right: on the graphics card, fast enough even at the slow end,
-                // not wastefully large. Files come largest first, so among equals the best quality
-                // stays.
+                // Compare in this order: on the card, surely fast enough, not over 8 bits.
                 let rank = (plan.place == Place::Gpu, plan.speed[0] >= r.min_speed, f.bits <= 8);
                 if pick.as_ref().is_none_or(|(best, ..)| rank > *best) {
                     pick = Some((rank, f, plan));
@@ -260,8 +237,7 @@ pub fn choose<'a>(p: &Profile, m: &'a Model, r: &Rules) -> Result<(&'a File, Pla
     pick.map(|(_, f, plan)| (f, plan)).ok_or(why)
 }
 
-/// One line of the table on the Models page: a model, the version that suits this computer and what to
-/// expect.
+/// One row of the model table.
 #[derive(Serialize)]
 pub struct Row<'a> {
     pub model: &'a Model,
@@ -272,7 +248,7 @@ pub struct Row<'a> {
     pub quality: Option<f64>,
 }
 
-/// Least-squares line through the points.
+/// The best straight line through points.
 pub fn line(points: &[(f64, f64)]) -> Option<(f64, f64)> {
     let n = points.len() as f64;
     let (mx, my) = (points.iter().map(|p| p.0).sum::<f64>() / n, points.iter().map(|p| p.1).sum::<f64>() / n);
@@ -281,16 +257,15 @@ pub fn line(points: &[(f64, f64)]) -> Option<(f64, f64)> {
     (points.len() >= 5 && var > 0.0).then_some((slope, my - slope * mx))
 }
 
-/// Publishers report their own scores. A level far above what models of that size
-/// usually reach is cut back, and more so if only one test supports it.
+/// One quality number per model. Cuts back scores that look too good for the size.
 pub fn quality(c: &Catalogue) -> HashMap<&str, f64> {
-    // The two tests use different scales; models with both tell us how they relate.
+    // The two tests use different scales. Models with both show how they relate.
     let both = |m: &Model| Some((*m.scores.get("GPQA")?, *m.scores.get("MMLU-Pro")?));
     let mut pairs: Vec<_> = c.models.iter().filter_map(both).collect();
     pairs.sort_by(|a, b| a.partial_cmp(b).unwrap());
     pairs.dedup();
     let (a, b) = line(&pairs).unwrap_or((1.0, 0.0));
-    // One number per model: GPQA results are converted to the MMLU-Pro scale, then averaged.
+    // Convert GPQA to the MMLU-Pro scale, then average.
     let level = |m: &Model| {
         let v: Vec<f64> = m.scores.iter().map(|(k, v)| if k == "GPQA" { a * v + b } else { *v }).collect();
         v.iter().sum::<f64>() / v.len() as f64
@@ -300,8 +275,7 @@ pub fn quality(c: &Catalogue) -> HashMap<&str, f64> {
         let original = m.original.as_deref().unwrap_or(&m.id);
         scored.entry(original).or_insert(((m.params as f64).ln(), level(m), m.scores.len()));
     }
-    // Bigger models score higher, roughly in a straight line against the logarithm of their size. That
-    // line says what is usual, and `trust` cuts back claims that stick out too far above it.
+    // Bigger models score higher, along a line. `trust` cuts scores far above it.
     let points: Vec<_> = scored.values().map(|v| (v.0, v.1)).collect();
     let Some((a, b)) = line(&points) else {
         return scored.into_iter().map(|(k, v)| (k, v.1)).collect();
@@ -311,14 +285,13 @@ pub fn quality(c: &Catalogue) -> HashMap<&str, f64> {
     scored.into_iter().map(|(k, v)| (k, trust(v))).collect()
 }
 
-/// A copy has the score of its original; an edited model only its own.
+/// A copy uses the score of its original. An edited model needs its own.
 pub fn quality_of(all: &HashMap<&str, f64>, m: &Model) -> Option<f64> {
     let key = m.original.as_deref().filter(|_| m.repack).unwrap_or(&m.id);
     all.get(key).copied().filter(|_| !m.scores.is_empty())
 }
 
-/// Everything worth running here, fastest first. Copies of the same weights
-/// from different uploaders are shown once, as the most downloaded copy.
+/// All models worth running here, fastest first. Copies are shown once.
 pub fn recommend<'a>(p: &Profile, c: &'a Catalogue, r: &Rules) -> Vec<Row<'a>> {
     let quality = quality(c);
     let mut seen = std::collections::HashSet::new();
@@ -338,14 +311,52 @@ pub fn recommend<'a>(p: &Profile, c: &'a Catalogue, r: &Rules) -> Vec<Row<'a>> {
     rows
 }
 
-/// Scores this close are treated as equal: publishers report their own.
+/// The best model for a task, and the best one that runs here.
+#[derive(Serialize)]
+pub struct Leader {
+    pub task: &'static str,
+    /// Name and score out of 100.
+    pub best: (String, f64),
+    /// Why it does not run here. None if it does.
+    pub why: Option<String>,
+    pub here: Option<(String, f64)>,
+}
+
+/// Finds the best model for each kind of chat work, by test scores. Edited models are left out.
+pub fn leaders(p: &Profile, c: &Catalogue, r: &Rules) -> Vec<Leader> {
+    let quality = quality(c);
+    crate::catalogue::TASKS.into_iter().filter(|t| !["Video", "Audio"].contains(t)).filter_map(|task| {
+        let fits = |m: &&Model| m.runs && !m.abliterated && !m.uncensored && m.files.iter().any(|f| f.bits >= r.min_bits)
+            && if task == "General" { true } else { m.tasks.iter().any(|t| t == task) };
+        // Some tasks have their own test. Models without it are not compared.
+        let own = c.models.iter().any(|m| m.skills.contains_key(task));
+        let score = |m: &Model| {
+            let general = quality_of(&quality, m);
+            let skill = m.skills.get(task).copied();
+            if own && skill.is_none() {
+                return None;
+            }
+            let both: Vec<f64> = general.into_iter().chain(skill).collect();
+            (!both.is_empty()).then(|| both.iter().sum::<f64>() / both.len() as f64)
+        };
+        let mut all: Vec<(&Model, f64)> = c.models.iter().filter(fits).filter_map(|m| Some((m, score(m)?))).collect();
+        // Among copies: one that runs here, then the most downloaded.
+        let runs: HashMap<&str, bool> = all.iter().map(|(m, _)| (m.id.as_str(), choose(p, m, r).is_ok())).collect();
+        all.sort_by(|a, b| b.1.total_cmp(&a.1).then(runs[b.0.id.as_str()].cmp(&runs[a.0.id.as_str()])).then(b.0.downloads.cmp(&a.0.downloads)));
+        let (best, points) = *all.first()?;
+        let here = all.iter().find(|(m, _)| runs[m.id.as_str()]);
+        Some(Leader {
+            task, best: (best.id.clone(), points), why: choose(p, best, r).err(), here: here.map(|(m, s)| (m.id.clone(), *s)),
+        })
+    }).collect()
+}
+
+/// Scores this close count as equal.
 const SCORE_TIE: f64 = 3.0;
-/// Speeds this close to the fastest are treated as equal: the estimate is no finer.
+/// Speeds this close count as equal.
 const SPEED_TIE: f64 = 0.10;
 
-/// The fastest of the most capable models. One self-reported test is thin evidence,
-/// so models with two win if any of them runs here. Then prefers ones that are fast enough even
-/// at the slow end of the estimate; falls back to size if nothing has a score.
+/// The fastest of the best models. Two tests beat one. Prefers models that are surely fast enough.
 pub fn best<'r, 'a>(rows: &'r [Row<'a>], r: &Rules) -> Option<&'r Row<'a>> {
     let speed = |x: &Row| x.plan.speed[1];
     let sure = |x: &Row| x.plan.speed[0] >= r.min_speed;
@@ -395,6 +406,26 @@ pub mod tests {
             cpu: "c".into(), cores: 8, ram_total: ram, ram_free: ram, ram_bandwidth: 25.0,
             disk_free: 1000.0, gpu: (vram > 0.0).then_some(gpu), notes: vec![],
         }
+    }
+
+    #[test]
+    fn the_best_model_is_named_even_if_it_does_not_fit() {
+        let scored = |id: &str, gib: f64, score: f64| {
+            let mut m = model(gib, 4);
+            (m.id, m.tasks) = (id.into(), vec!["General".into(), "Writing".into()]);
+            m.scores.insert("MMLU-Pro".into(), score);
+            m
+        };
+        let c = Catalogue { models: vec![scored("a/big", 12.0, 90.0), scored("a/small", 3.0, 60.0)], ..Default::default() };
+        let weak = leaders(&machine(6.0, 4.0), &c, &RULES);
+        let writing = weak.iter().find(|l| l.task == "Writing").unwrap();
+        assert_eq!(writing.best.0, "a/big");
+        assert!(writing.why.as_ref().unwrap().contains("needs"));
+        assert_eq!(writing.here.as_ref().unwrap().0, "a/small");
+        let strong = leaders(&machine(48.0, 64.0), &c, &RULES);
+        assert!(strong.iter().all(|l| l.why.is_none() && l.here.as_ref().unwrap().0 == "a/big"));
+        // Nobody is named for work that no model has been tested for.
+        assert!(!weak.iter().any(|l| l.task == "Medical"));
     }
 
     const RULES: Rules = Rules { context: 8192, min_speed: 8.0, min_bits: 4, speeds: vec![], used: vec![] };

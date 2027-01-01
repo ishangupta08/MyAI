@@ -1,9 +1,8 @@
-//! Skills: instructions for one kind of job, used only when asked for with "/name".
-//! Each is a folder with a SKILL.md, the same form Claude uses, so those work here too.
+//! Skills: saved instructions, used with "/name".
 //!
-//! A SKILL.md starts with a few settings between two "---" lines (the name and a description) and goes
-//! on with the instructions in plain text. Nothing in a skill is run as a program; the text is given to
-//! the model, no more.
+//! Each is a folder with a SKILL.md, as Claude uses them: a name and description on top, then plain text.
+//! Nothing
+//! in a skill is run as a program.
 
 use crate::http::Res;
 use crate::projects;
@@ -11,11 +10,11 @@ use serde_json::{Value, json};
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 
-/// The longest instructions worth keeping; no small model has room for more.
+/// The longest skill allowed.
 const MOST: usize = 100_000;
 
-/// The skills a new user finds: name, description, instructions.
-const STARTERS: [(&str, &str, &str); 4] = [
+/// The skills that come with MyAI: name, description, text. Add new ones at the end.
+const STARTERS: [(&str, &str, &str); 6] = [
     ("summarize", "Shortens a text or document to its main points",
      "Summarize what the user gives you.\n\n- Start with one sentence that says the most important thing.\n- Then give 3 to 6 short bullet points with the facts, names, numbers and dates that matter.\n- Say what is still open or undecided, if anything.\n- Use the language of the text. Add nothing that it does not say."),
     ("proofread", "Corrects spelling and grammar without changing the style",
@@ -24,34 +23,52 @@ const STARTERS: [(&str, &str, &str); 4] = [
      "Explain what the user asks about to someone who is new to it.\n\n- Start with the answer in one or two plain sentences.\n- Give one concrete everyday example.\n- Explain any technical word the first time you use it.\n- Say so if you are not sure about something."),
     ("review-code", "Looks for bugs in code and suggests fixes",
      "Review the user's code.\n\n- List real problems first, the most serious on top: wrong results, crashes, security, lost data.\n- For each, name the line or function, say what goes wrong with which input, and show the fix.\n- Leave out matters of taste. If you find no problem, say so."),
+    ("caveman", "Answers in short, blunt sentences with small words",
+     "Talk like a caveman. Small words. Short sentences.\n\n- Answer first. No greeting, no praise, no filler.\n- Use short, common words: \"use\", not \"utilize\"; \"about\", not \"approximately\".\n- One idea in each sentence. Drop \"the\" and \"a\" when it still reads well.\n- Three bullets at most, about five words each.\n- Keep every fact right. Keep names, numbers, code and error messages exactly as they are.\n- Stop when the user says \"stop caveman\" or \"normal mode\".\n\nExample. Question: why is my test slow? Answer: \"Test hit real network. Slow. Fake the call. Test fast.\""),
+    ("canvas-design", "Designs a poster, cover or other visual art and draws it",
+     "Design one poster, cover, card or other piece of visual art, and draw it as an SVG picture. The app shows the SVG to the user as a picture.\n\nFirst choose, and say in two short sentences: the one idea the design shows, and its style.\n\nThen draw it in one ```svg code block:\n\n- Start with <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 800 1000\"> and end with </svg>. Use another viewBox when the user asks for another shape.\n- Fill the whole background first, with one rect.\n- Use 3 to 5 colors that fit the idea, with strong contrast between text and background.\n- Make one large shape or group the center of attention. Build it from simple shapes: circle, rect, polygon and path. Repeat shapes in a pattern for rhythm.\n- Leave plenty of empty space. Keep everything at least 60 away from the edges, except the background.\n- Use little text: a title, and at most two short lines. Use font-family=\"Georgia, serif\" or \"Arial, sans-serif\", and text-anchor=\"middle\" for centered text. At most 10 letters fit in one line at font-size 80, so put each word of a title on its own line, 90 apart.\n- Draw the text last. Keep an empty area for it: no shape or line may cross the text.\n- Write & as &amp;. Use no scripts, no links and no pictures from the internet.\n\nMake an original design. Do not copy the work of a living artist or a brand.\n\nEnd with ``` on its own line, and then one sentence on what the user could change, such as the colors, the words or the shape."),
 ];
 
-/// A SKILL.md taken apart.
+/// How many there were before ".starters" existed.
+const FIRST: usize = 4;
+
+/// The parts of a SKILL.md.
 struct Skill {
     description: String,
-    /// Other settings at the top of the file. Not used here, but kept.
+    /// Other settings. Not used, but kept.
     other: String,
     text: String,
 }
 
-/// The skills folder. The first time, it is made and filled with the starters.
+/// The skills folder. Adds each new starter once; ".starters" remembers them, so deleted ones stay away.
 fn folder(home: &Path) -> Res<PathBuf> {
     let dir = std::path::absolute(home.join("skills"))?;
-    if !dir.exists() {
+    let (note, new) = (dir.join(".starters"), !dir.exists());
+    let had = match std::fs::read_to_string(&note) {
+        Ok(names) => names,
+        Err(_) if new => String::new(),
+        Err(_) => STARTERS[..FIRST].iter().map(|s| s.0).collect::<Vec<_>>().join("\n"),
+    };
+    let missing: Vec<_> = STARTERS.iter().filter(|s| !had.lines().any(|n| n == s.0)).collect();
+    if !missing.is_empty() {
         std::fs::create_dir_all(&dir)?;
-        for (name, description, text) in STARTERS {
-            write(&dir, name, &Skill { description: description.into(), other: String::new(), text: text.into() })?;
+        for (name, description, text) in missing {
+            // The user's own skill wins.
+            if !dir.join(name).exists() {
+                write(&dir, name, &Skill { description: (*description).into(), other: String::new(), text: (*text).into() })?;
+            }
         }
+        std::fs::write(note, STARTERS.map(|s| s.0).join("\n"))?;
     }
     Ok(dir)
 }
 
-/// The folder to open in the file manager.
+/// The folder to open.
 pub fn show(home: &Path) -> Res<PathBuf> {
     folder(home)
 }
 
-/// Names are typed after "/" and are folders, so only plain ones will do.
+/// Allows only plain names, as they are folders too.
 fn good(name: &str) -> bool {
     (1..=40).contains(&name.len()) && !name.starts_with('-') && name.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
 }
@@ -64,7 +81,7 @@ fn tidy(name: &str) -> String {
     out.trim_end_matches('-').into()
 }
 
-/// Takes a SKILL.md apart. Without settings at the top, all of it is instructions.
+/// Takes a SKILL.md apart.
 fn parse(file: &str) -> (String, Skill) {
     let file = file.trim_start_matches('\u{feff}').replace("\r\n", "\n");
     let parts = file.strip_prefix("---\n").and_then(|x| x.split_once("\n---"));
@@ -109,20 +126,20 @@ fn write(dir: &Path, name: &str, s: &Skill) -> Res<()> {
     let dir = dir.join(name);
     std::fs::create_dir_all(&dir)?;
     let text = format!("---\nname: {name}\ndescription: {}\n{}---\n\n{}\n", json!(s.description), s.other, s.text.trim());
-    // Write beside, then swap: a crash never leaves half a skill.
+    // Write beside, then swap, so a crash never leaves half a skill.
     let tmp = dir.join("SKILL.tmp");
     std::fs::write(&tmp, text)?;
     Ok(std::fs::rename(tmp, dir.join("SKILL.md"))?)
 }
 
-/// All skills, by name. Folders without a usable SKILL.md are passed over.
+/// All skills by name. Skips folders without a good SKILL.md.
 pub fn list(home: &Path) -> Res<Value> {
     let mut out = vec![];
     for e in std::fs::read_dir(folder(home)?)?.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
         let Some(file) = std::fs::read(e.path().join("SKILL.md")).ok().filter(|b| good(&name) && b.len() <= MOST) else { continue };
         let s = parse(&String::from_utf8_lossy(&file)).1;
-        // Scripts and extra pages that a skill may bring are not used.
+        // Scripts and extra files are not used.
         let more = std::fs::read_dir(e.path()).is_ok_and(|d| d.count() > 1);
         out.push((name.clone(), json!({ "name": name, "description": s.description, "text": s.text, "more": more })));
     }
@@ -130,7 +147,7 @@ pub fn list(home: &Path) -> Res<Value> {
     Ok(out.into_iter().map(|x| x.1).collect())
 }
 
-/// Adds a skill, or changes `old`, which may get a new name.
+/// Adds a skill, or changes and renames `old`.
 pub fn save(home: &Path, old: &str, name: &str, description: &str, text: &str) -> Res<Value> {
     let (dir, name) = (folder(home)?, tidy(name));
     if !good(&name) {
@@ -159,7 +176,7 @@ pub fn save(home: &Path, old: &str, name: &str, description: &str, text: &str) -
     Ok(json!({ "name": name }))
 }
 
-/// Removes the skill. Files someone else put beside it stay.
+/// Deletes a skill. Other files in its folder stay.
 pub fn delete(home: &Path, name: &str) -> Res<()> {
     if !good(name) {
         return Err("bad skill name".into());
@@ -170,13 +187,13 @@ pub fn delete(home: &Path, name: &str) -> Res<()> {
     Ok(())
 }
 
-/// Reads a skill someone chose, a text file or a zip with a SKILL.md, for them to check before it is saved.
+/// Reads a skill from a text or zip file, for the user to check.
 pub fn import(file: &str, bytes: &[u8]) -> Res<Value> {
     let (mut name, mut text, mut more) = (file.rsplit_once('.').map_or(file, |x| x.0).to_string(), vec![], false);
     if bytes.starts_with(b"PK") {
         let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| "this file is damaged")?;
         let names: Vec<String> = zip.file_names().flatten().map(|n| n.into_owned()).filter(|n| !n.ends_with('/')).collect();
-        // The one nearest the top, if there are several.
+        // Several: take the one nearest the top.
         let found = names.iter().filter(|n| n.rsplit('/').next() == Some("SKILL.md")).min_by_key(|n| n.matches('/').count());
         let inside = found.ok_or("this file has no SKILL.md in it")?.clone();
         more = names.len() > 1;
@@ -207,7 +224,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(&home).unwrap();
         let names = || list(&home).unwrap().as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
-        assert_eq!(names(), ["explain", "proofread", "review-code", "summarize"]);
+        assert_eq!(names(), ["canvas-design", "caveman", "explain", "proofread", "review-code", "summarize"]);
         assert_eq!(save(&home, "", "Weekly Report!", "Says \"hi\":\n twice", "Do it.").unwrap()["name"], "weekly-report");
         assert!(save(&home, "", "weekly report", "", "Again.").is_err());
         assert!(save(&home, "", "../..", "", "x").is_err() && save(&home, "", "empty", "", " ").is_err());
@@ -215,7 +232,7 @@ mod tests {
         let dir = home.join("skills");
         std::fs::write(dir.join("weekly-report/SKILL.md"), "---\nname: weekly-report\nallowed-tools:\n  - Read\ndescription: >-\n  Two\n  lines\n---\nBody\n---\nmore").unwrap();
         std::fs::write(dir.join("weekly-report/notes.txt"), "mine").unwrap();
-        let s = list(&home).unwrap()[4].clone();
+        let s = list(&home).unwrap()[6].clone();
         assert_eq!((&s["description"], &s["text"], &s["more"]), (&json!("Two lines"), &json!("Body\n---\nmore"), &json!(true)));
         save(&home, "weekly-report", "report", "New", "Better").unwrap();
         let file = std::fs::read_to_string(dir.join("report/SKILL.md")).unwrap();
@@ -228,6 +245,22 @@ mod tests {
             delete(&home, &n).unwrap();
         }
         assert!(names().is_empty());
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn new_starters_reach_older_installs_once() {
+        let home = std::env::temp_dir().join(format!("myai-starters-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        // An older MyAI: no note, "proofread" was deleted, and the user wrote a "caveman" of their own.
+        for name in ["explain", "caveman"] {
+            std::fs::create_dir_all(home.join("skills").join(name)).unwrap();
+            std::fs::write(home.join("skills").join(name).join("SKILL.md"), "Mine.").unwrap();
+        }
+        let all = || list(&home).unwrap().as_array().unwrap().iter().map(|s| format!("{} {}", s["name"].as_str().unwrap(), s["text"] == "Mine.")).collect::<Vec<_>>();
+        assert_eq!(all(), ["canvas-design false", "caveman true", "explain true"]);
+        delete(&home, "canvas-design").unwrap();
+        assert_eq!(all(), ["caveman true", "explain true"]);
         std::fs::remove_dir_all(&home).unwrap();
     }
 

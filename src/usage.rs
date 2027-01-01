@@ -1,12 +1,10 @@
 //! Usage statistics, sent only if the user agrees.
 //!
-//! They show the makers of MyAI which computers and models it is used with and what fails. The page asks
-//! once; until the answer is yes, nothing leaves the computer. The list of what may be sent is short and is
-//! all in this file: `about` (the computer), `started` (a model) and `FEATURES`, and whether the engine quit. What people write, their
-//! files, folder names and the text of error messages are never part of it.
+//! All that can be sent is in this file: `about` (the computer), `started` (a model), `FEATURES`, and whether
+//! the
+//! engine quit. Never chats, files, folder names or error texts.
 //!
-//! It goes to PostHog, a service that draws charts of such events. KEY says which project there. Without a
-//! key the page does not ask and nothing is sent.
+//! They go to PostHog. Without a KEY nothing is asked or sent.
 
 use crate::http::Res;
 use crate::hw::Profile;
@@ -16,17 +14,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// The project key from PostHog, "phc_…". It can only add events, not read them, so it may be public.
+/// The PostHog project key. It can only add events, so it may be public.
 const KEY: &str = "phc_pD6rJa9rck3jokNzwRQxgTJs9dQSVdE8Nezx6cc3EgRa";
-/// PostHog's computers in the EU. A project in the US needs https://us.i.posthog.com.
+/// PostHog in the EU.
 const PLACE: &str = "https://eu.i.posthog.com";
 
-/// What the page may report as used, each once per start of MyAI.
-const FEATURES: [&str; 9] =
-    ["chat", "deep thinking", "skills", "images", "documents", "voice typing", "compact chat", "export chat", "tablet"];
+/// Features the page may report, once per start.
+const FEATURES: [&str; 12] =
+    ["chat", "deep thinking", "skills", "images", "documents", "voice typing", "compact chat", "export chat", "tablet",
+     "make image", "make video", "make speech"];
 
-/// What the statistics need: the settings folder, facts about the computer, where to send them, and what has
-/// gone out since MyAI was opened.
+/// What the statistics need, and what was sent since the start.
 pub struct Usage {
     home: PathBuf,
     about: Value,
@@ -36,7 +34,7 @@ pub struct Usage {
     used: Mutex<Vec<&'static str>>,
 }
 
-/// Opens a lock, even if another request crashed while holding it.
+/// Opens a lock, even after a crash.
 fn held<T>(x: &Mutex<T>) -> MutexGuard<'_, T> {
     x.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -50,8 +48,10 @@ fn about(p: &Profile) -> Value {
     })
 }
 
-/// How starting a model went. `step` is where it failed, without saying why.
+/// How starting a model went. `step` is where it failed.
 pub fn started(id: &str, quant: &str, downloaded: bool, result: &str, step: Option<&str>, speed: Option<(f64, f64)>) -> Value {
+    // The name of an added file may be private. Never send it.
+    let id = if id.starts_with(crate::run::OWN) { "own file" } else { id };
     let tenth = |x: f64| (x * 10.0).round() / 10.0;
     json!({
         "model": id, "version of model": quant, "downloaded now": downloaded, "result": result, "failed while": step,
@@ -60,24 +60,23 @@ pub fn started(id: &str, quant: &str, downloaded: bool, result: &str, step: Opti
 }
 
 impl Usage {
-    /// Prepares everything and sends nothing.
+    /// Prepares everything. Sends nothing.
     pub fn new(home: &Path, p: &Profile) -> Usage {
         let (mut key, mut place) = (KEY.to_string(), PLACE.to_string());
-        // For trying it out: a stand-in for PostHog on this computer, and nowhere else.
+        // For tests: a stand-in on this computer only.
         if let Some(x) = std::env::var("MYAI_USAGE_TEST").ok().filter(|x| x.starts_with("http://127.0.0.1:")) {
             (key, place) = ("test".into(), x);
         }
         Usage { home: home.into(), about: about(p), key, place, sent: Default::default(), used: Default::default() }
     }
 
-    /// The random number of this copy of MyAI. There is one only while the user agrees.
+    /// The random number of this copy. Exists only while the user agrees.
     fn id(&self) -> Option<String> {
         let saved = settings::read(&self.home);
         saved["usage"]["id"].as_str().filter(|_| !self.key.is_empty() && saved["usage"]["on"] == true).map(Into::into)
     }
 
-    /// The answer to the question, or a change of mind. Switching off forgets the number, so that agreeing
-    /// again later does not connect to what was sent before.
+    /// Saves the answer. Switching off deletes the number.
     pub fn agree(&self, on: bool) -> Res<()> {
         if on == self.id().is_some() && !settings::read(&self.home)["usage"].is_null() {
             return Ok(());
@@ -89,7 +88,7 @@ impl Usage {
         Ok(())
     }
 
-    /// For the page: whether to ask, how the switch stands, and what has gone out.
+    /// For the page: ask or not, on or off, and what was sent.
     pub fn status(&self) -> Value {
         json!({
             "available": !self.key.is_empty(), "on": settings::read(&self.home)["usage"]["on"], "id": self.id(),
@@ -97,12 +96,12 @@ impl Usage {
         })
     }
 
-    /// Tells that MyAI was opened, if the user agreed. The same goes for everything below.
+    /// MyAI was opened. Sent only if the user agreed, like all below.
     pub fn opened(&self) {
         self.send("app opened", json!({}));
     }
 
-    /// Only names on the list count, whatever the page says.
+    /// Only names on the list count.
     pub fn feature(&self, name: &str) {
         let Some(name) = FEATURES.iter().find(|x| **x == name).filter(|_| self.id().is_some()) else { return };
         let mut used = held(&self.used);
@@ -112,7 +111,7 @@ impl Usage {
         }
     }
 
-    /// Sends one event in the background. If that fails it is dropped: MyAI also works offline.
+    /// Sends one event in the background. Drops it if that fails.
     pub fn send(&self, event: &'static str, mut details: Value) {
         let Some(id) = self.id() else { return };
         for (k, v) in self.about.as_object().into_iter().flatten() {
@@ -124,7 +123,7 @@ impl Usage {
             let ok = post(&place, &key, &id, event, &details, at).is_ok();
             let mut sent = held(&sent);
             sent.push(json!({ "event": event, "at": time(at), "details": details, "arrived": ok }));
-            // The page shows the latest ones.
+            // The latest ones, for the page.
             let extra = sent.len().saturating_sub(100);
             sent.drain(..extra);
         });
@@ -134,12 +133,12 @@ impl Usage {
 /// PostHog's format: https://posthog.com/docs/api/capture-v1
 fn post(place: &str, key: &str, id: &str, event: &str, details: &Value, at: u64) -> Res<()> {
     let mut properties = details.clone();
-    // Do not look up where the internet address is.
+    // Do not look up the place.
     properties["$geoip_disable"] = json!(true);
     let event_id = uuid(at)?;
     let body = json!({ "created_at": time(at), "batch": [{
         "event": event, "uuid": event_id, "distinct_id": id, "timestamp": time(at),
-        // No profile of a person, only counted events.
+        // No profile of a person.
         "options": { "process_person_profile": false }, "properties": properties,
     }] });
     let mut reply = crate::run::agent(10)
@@ -151,7 +150,7 @@ fn post(place: &str, key: &str, id: &str, event: &str, details: &Value, at: u64)
         .header("PostHog-Attempt", "1")
         .header("PostHog-Request-Timestamp", time(at))
         .send_json(body)?;
-    // The request can be fine and the event in it still refused.
+    // The request can work and the event still be refused.
     let answer: Value = reply.body_mut().read_json()?;
     match answer["results"][&event_id]["result"].as_str() {
         Some("ok" | "warning") => Ok(()),
@@ -164,7 +163,7 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO).as_millis() as u64
 }
 
-/// A random id that begins with the time (UUID version 7).
+/// A random id that starts with the time.
 fn uuid(at: u64) -> Res<String> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).map_err(|e| format!("no random numbers: {e}"))?;
@@ -178,7 +177,7 @@ fn uuid(at: u64) -> Res<String> {
 /// 2026-12-31T09:30:00.000Z
 fn time(at: u64) -> String {
     let (days, ms) = ((at / 86_400_000) as i64, at % 86_400_000);
-    // Counts in years that begin on 1 March, so that a leap day comes last.
+    // Count years from 1 March, so a leap day comes last.
     let z = days + 719_468;
     let (era, day) = (z / 146_097, z % 146_097);
     let year = (day - day / 1460 + day / 36_524 - day / 146_096) / 365;

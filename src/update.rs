@@ -1,10 +1,8 @@
-//! Newer versions of MyAI: looks for one at the start and installs it if the user says so.
+//! Updates of MyAI.
 //!
-//! GitHub is asked for the latest release, unless that is switched off in Settings. If it is newer, the page
-//! offers it. After a yes the installer is downloaded and compared with the checksum GitHub gives for it.
-//! Then the window closes, the installer replaces the program and opens MyAI again (package/MyAI.iss).
-//!
-//! Only the installed Windows program can do that. A copy built from the code shows where to get the new one.
+//! Asks GitHub for the newest release, unless switched off. After a yes it downloads the installer, checks it,
+//! and
+//! closes. The installer then opens MyAI again. Only the installed Windows program can do this.
 
 use crate::http::Res;
 use crate::{run, settings};
@@ -12,17 +10,18 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
-/// GitHub's description of the newest release.
+/// The newest release on GitHub.
 const LATEST: &str = "https://api.github.com/repos/ishangupta08/MyAI/releases/latest";
-/// An installer from anywhere else is refused.
+/// Installers from anywhere else are refused.
 const FILES: &str = "https://github.com/ishangupta08/MyAI/releases/download/";
-/// For people: what is new, and the download.
+/// The page for people.
 const PAGE: &str = "https://github.com/ishangupta08/MyAI/releases/latest";
+/// The name of the installer in a release.
 const INSTALLER: &str = "MyAI-Setup.exe";
-/// Far more than the installer needs.
+/// Far more than an installer needs.
 const MOST: u64 = 200 << 20;
 
-/// A release that is newer than this program.
+/// A newer release.
 #[derive(Clone, Debug, PartialEq)]
 pub struct New {
     pub version: String,
@@ -31,22 +30,22 @@ pub struct New {
     sha256: String,
 }
 
-/// "v1.2.3" as numbers, so that 0.10 comes after 0.9.
+/// "v1.2.3" as numbers, so 0.10 comes after 0.9.
 fn number(version: &str) -> Option<[u32; 3]> {
     let parts: Option<Vec<u32>> = version.trim_start_matches('v').split('.').map(|x| x.parse().ok()).collect();
     parts?.try_into().ok()
 }
 
-/// Where to ask, and how the addresses of installers must begin.
+/// Where to ask, and how installer addresses must begin.
 fn places() -> (String, String) {
-    // For trying it out: a stand-in for GitHub on this computer, and nowhere else.
+    // For tests: a stand-in on this computer only.
     match std::env::var("MYAI_UPDATE_TEST").ok().filter(|x| x.starts_with("http://127.0.0.1:")) {
         Some(x) => (format!("{x}/latest"), format!("{x}/")),
         None => (LATEST.into(), FILES.into()),
     }
 }
 
-/// Reads GitHub's answer. None if there is nothing newer, or no installer that can be checked.
+/// Reads the answer. None if nothing is newer or can be checked.
 fn newer(release: &Value, now: &str, files: &str) -> Option<New> {
     let version = release["tag_name"].as_str()?.trim_start_matches('v');
     if number(version)? <= number(now)? {
@@ -58,19 +57,19 @@ fn newer(release: &Value, now: &str, files: &str) -> Option<New> {
     Some(New { version: version.into(), size: file["size"].as_u64().filter(|s| *s < MOST)?, url: url.into(), sha256 })
 }
 
-/// Whether to look for updates. Yes, until it is switched off in Settings.
+/// Look for updates? Yes, unless switched off.
 pub fn wanted(home: &Path) -> bool {
     settings::read(home)["updates"] != false
 }
 
-/// Asks GitHub. None if this is the newest version.
+/// Asks GitHub. None if this is the newest.
 pub fn look() -> Res<Option<New>> {
     let (latest, files) = places();
     let release = run::agent(10).get(latest).header("User-Agent", "myai").call()?.body_mut().read_json()?;
     Ok(newer(&release, env!("CARGO_PKG_VERSION"), &files))
 }
 
-/// Whether this program was put here by the installer, which can then also replace it.
+/// Was this copy installed by the installer?
 pub fn installed() -> bool {
     cfg!(windows) && std::env::current_exe().is_ok_and(|x| x.with_file_name("unins000.exe").is_file())
 }
@@ -90,19 +89,19 @@ pub fn fetch(home: &Path, new: &New) -> Res<PathBuf> {
     Ok(path)
 }
 
-/// Removes the installer of the last update.
+/// Deletes the last installer.
 pub fn tidy(home: &Path) {
     let _ = std::fs::remove_file(home.join("update").join(INSTALLER));
     let _ = std::fs::remove_dir(home.join("update"));
 }
 
-/// Starts the installer. It waits until MyAI has closed.
+/// Starts the installer. It waits until MyAI closes.
 pub fn install(path: &Path) -> Res<()> {
     std::process::Command::new(path).args(["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/UPDATE"]).spawn()?;
     Ok(())
 }
 
-/// What the page needs to offer the update. `can` is whether this copy can replace itself.
+/// The offer for the page. `can`: this copy can update itself.
 pub fn describe(new: &New) -> Value {
     json!({ "version": new.version, "size": new.size, "now": env!("CARGO_PKG_VERSION"), "page": PAGE, "can": installed() })
 }

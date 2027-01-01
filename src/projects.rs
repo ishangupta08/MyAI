@@ -1,7 +1,6 @@
-//! Projects: named groups of chats. The skills of a project are on in each of its chats.
+//! Projects: groups of chats with shared skills.
 //!
-//! They are kept in settings.json. A chat only stores the id of its project, so renaming a project
-//! needs no change to its chats.
+//! They are kept in settings.json. A chat stores only the id of its project.
 
 use crate::http::Res;
 use crate::settings;
@@ -14,7 +13,7 @@ pub fn list(home: &Path) -> Value {
     Some(settings::read(home)["projects"].take()).filter(Value::is_array).unwrap_or(json!([]))
 }
 
-/// Changes the project `id`, or adds one if `id` is empty.
+/// Changes a project, or adds one if `id` is empty.
 pub fn save(home: &Path, id: &str, name: &str, skills: &Value) -> Res<Value> {
     let name: String = name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect();
     if name.is_empty() {
@@ -27,7 +26,7 @@ pub fn save(home: &Path, id: &str, name: &str, skills: &Value) -> Res<Value> {
         return Err(format!("there is already a project called {name}").into());
     }
     let id = if id.is_empty() {
-        // Never a number used before: chats of a deleted project still carry the old one.
+        // Never use an old number: deleted projects leave it in chats.
         let new = format!("p{}", SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis());
         all.push(json!({ "id": new }));
         new
@@ -40,14 +39,14 @@ pub fn save(home: &Path, id: &str, name: &str, skills: &Value) -> Res<Value> {
     Ok(json!({ "id": id }))
 }
 
-/// Forgets a project. Its chats stay in the history.
+/// Deletes a project. Its chats stay.
 pub fn delete(home: &Path, id: &str) -> Res<()> {
     let mut all = list(home);
     all.as_array_mut().ok_or("bad settings")?.retain(|p| p["id"] != id);
     settings::set(home, "projects", all)
 }
 
-/// Keeps a skill on in its projects when it gets a new name.
+/// Follows a skill that gets a new name.
 pub fn renamed(home: &Path, old: &str, new: &str) -> Res<()> {
     let mut all = list(home);
     let mut found = false;

@@ -1,11 +1,10 @@
-//! Lets a tablet on the same Wi-Fi use the app. Off until switched on, and each
-//! tablet has to give a code shown on the computer.
+//! Lets a tablet on the same Wi-Fi use MyAI. Off until switched on.
 //!
-//! The computer shows a 6-digit code. A tablet that sends the right one gets a long secret key, kept as
-//! a cookie, and has to show it with every request from then on. Switching access off throws the key
-//! away and with it every paired tablet.
+//! The computer shows a 6-digit code. With it the tablet gets a secret key, sent with every request. Switching
+//! off
+//! deletes the key.
 //!
-//! The connection is not encrypted, so this is for a home network only.
+//! The connection is not encrypted, so use it only at home.
 
 use crate::http::Res;
 use crate::settings;
@@ -15,44 +14,44 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
-/// Wrong codes allowed before pairing is closed.
+/// Wrong codes before pairing closes.
 const TRIES: u32 = 10;
 
-/// Things that act on the computer itself, or give access to others.
-const HERE_ONLY: [&str; 11] = [
-    "/api/rest", "/api/update", "/api/usage", "/api/front", "/api/tablet", "/api/chats/folder", "/api/chats/browse", "/api/chats/show", "/api/skills/show", "/api/models/folder", "/api/models/show",
+/// What only the computer itself may do.
+const HERE_ONLY: [&str; 14] = [
+    "/api/make", "/api/rest", "/api/update", "/api/usage", "/api/front", "/api/tablet", "/api/chats/folder", "/api/chats/browse", "/api/chats/show", "/api/skills/show", "/api/models/folder", "/api/models/add", "/api/models/show", "/api/create/show",
 ];
 
-/// The way in for tablets. It exists only while access is switched on, and closes when it is dropped.
+/// The way in for tablets. Exists only while switched on.
 pub struct Door {
     pub at: SocketAddr,
-    /// What a paired tablet sends with each request.
+    /// The cookie with the key.
     key: String,
     code: String,
     wrong: u32,
     closed: Arc<AtomicBool>,
 }
 
-// Tells the listening thread to stop.
+// Stops the listening thread.
 impl Drop for Door {
     fn drop(&mut self) {
         self.closed.store(true, Relaxed);
     }
 }
 
-/// Random bytes from the operating system, good enough for secrets.
+/// Random bytes from the system, safe for secrets.
 fn random<const N: usize>() -> Res<[u8; N]> {
     let mut b = [0; N];
     getrandom::fill(&mut b).map_err(|e| format!("no random numbers: {e}"))?;
     Ok(b)
 }
 
-/// 64 letters and digits that nobody can guess.
+/// A secret of 64 letters and digits.
 fn new_key() -> Res<String> {
     Ok(random::<32>()?.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// This computer's address on the home network. Adapters of VPNs and virtual machines come last.
+/// This computer's address at home. VPNs and virtual machines come last.
 fn own_address() -> Option<IpAddr> {
     let score = |name: &str, ip: &Ipv4Addr| {
         let name = name.to_lowercase();
@@ -79,7 +78,7 @@ impl Door {
         let listener = TcpListener::bind((ip, port)).map_err(|e| format!("tablets cannot connect at {ip}: {e}"))?;
         let at = listener.local_addr()?;
         listener.set_nonblocking(true)?;
-        // A known key keeps tablets paired after a restart.
+        // The same key keeps tablets paired.
         let key = match settings::read(home)["tablet"].as_str() {
             Some(k) if k.len() == 64 => k.to_string(),
             _ => new_key()?,
@@ -99,17 +98,17 @@ impl Door {
         Ok(Door { at, key, code, wrong: 0, closed })
     }
 
-    /// For the computer's own page only.
+    /// For the page on the computer only.
     pub fn status(&self) -> Value {
         json!({ "on": true, "address": format!("http://{}", self.at), "code": (self.wrong < TRIES).then_some(&self.code) })
     }
 
-    /// Whether a request carries the right key.
+    /// Does the request have the right key?
     pub fn knows(&self, cookies: &str) -> bool {
         cookies.split(';').filter_map(|c| c.trim().strip_prefix("myai=")).any(|k| k == self.key)
     }
 
-    /// The right code gives the key.
+    /// Gives the key for the right code.
     pub fn pair(&mut self, code: &str) -> Res<String> {
         if self.wrong >= TRIES {
             return Err("Too many wrong codes. On the computer, switch tablet access off and on again.".into());
@@ -122,17 +121,17 @@ impl Door {
     }
 }
 
-/// Whether only the computer's own page may ask for this.
+/// Is this only for the computer itself?
 pub fn here_only(path: &str) -> bool {
     HERE_ONLY.contains(&path)
 }
 
-/// Forgets paired tablets: the next key is a new one.
+/// Forgets all paired tablets.
 pub fn forget(home: &Path) -> Res<()> {
     settings::set(home, "tablet", Value::Null)
 }
 
-/// Whether access was on when the app was last closed.
+/// Was access on last time?
 pub fn wanted(home: &Path) -> bool {
     settings::read(home)["tablet"].is_string()
 }

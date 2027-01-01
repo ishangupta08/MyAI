@@ -51,8 +51,16 @@ MyAI has been tested on one laptop so far, with an NVIDIA GTX 1660 Ti and 16 GB 
 | Ask about a picture | Add it the same way, with a model that can read images |
 | Speak instead of typing | Press the microphone. The first time, it offers a 1 GB download |
 | Get a more careful answer | Tick **Deep thinking**. It takes longer |
+| Make an image | Open **Image** at the top and describe it |
+| Change a picture | Press **Change this image** under it, or add your own with **+** in **Image**, then say what to change |
+| Make a short video | Open **Video** and describe one scene. It has no sound |
+| Have a text read aloud | Open **Audio** and choose a voice. English only for now |
+| Make several things in a row | Add them one after another. They wait in a queue at the top, where you can change the order, pause it or remove something |
+| Turn a chat into images, audio and video | Plan it in the chat, then press **Make images, audio or video from this chat** under the last answer. Check the list, choose a project and add it to the queue |
+| See everything in one project | Choose the project under **History**. Chat, Image, Audio and Video then show only what belongs to it |
 | Use a different model | Open the menu under the message box. **Smart** picks one of your downloaded models for each message |
-| Reuse instructions | Type **/** and choose a skill. Four are included, and you can write your own or add ones made for Claude |
+| Use a model you downloaded yourself | Open **Models**, find **On this computer** and press **Add a model file**. It has to be a GGUF chat model. MyAI uses it where it is and never deletes it |
+| Reuse instructions | Type **/** and choose a skill. Six are included, such as **/caveman** for short, blunt answers and **/canvas-design** for posters and covers. You can write your own or add ones made for Claude |
 | Find an old chat | Open **History** on the left. Every chat is saved automatically |
 | Group related chats | Make a **project** in the history panel. Its skills are on in all its chats |
 | Continue a very long chat | Press **Compact chat**. The model works from short notes, and your messages stay in the chat |
@@ -61,6 +69,28 @@ MyAI has been tested on one laptop so far, with an NVIDIA GTX 1660 Ti and 16 GB 
 | Remove a model | Open **Models**, find it under **On this computer** and press **Delete** |
 
 Settings also has a dark theme and lets you change where chats and models are kept.
+
+### Images, video and speech
+
+MyAI starts as a chat. To make things, open **Settings**, find **Images, audio and video** and switch on what you want. Each one then has its own section at the top, with its own models. Switched off, it uses no memory, and your models and finished work stay. What you ask for joins one queue, because a home computer can only make one big thing at a time. If you close MyAI, the queue is kept, and it goes on when you press **Start queue**.
+
+The first time, MyAI offers a download for what you want to make: about 5 GB for images, 5.5 GB for video and 0.3 GB for speech. It suggests models by your graphics card and memory. If a model is too big for the graphics card alone, it can use the card and your RAM together, which is slower.
+
+These are the times on the test laptop (GTX 1660 Ti with 6 GB, 16 GB of memory):
+
+| | Time |
+| --- | --- |
+| A spoken sentence | 5 seconds |
+| An image | 50 seconds |
+| Changing an image | 1¼ minutes |
+| A 2-second video, quick | 4 minutes |
+| A 2-second video, more detail | 10½ minutes |
+
+Images come out well. Video is more of an experiment on a laptop like this: the clips are short, simple and have no sound. MyAI tells you how long one will take before you start. A clip can be up to 5 seconds. Bigger video models should look better, but the ones in MyAI are all made for about that length.
+
+Without a graphics card, speech works well, images are slow, and video isn't offered. MyAI unloads the chat model while it makes an image or video, and loads it again when you write. What you make is kept in the folder `created` beside your chats. Deleting a chat doesn't delete it.
+
+Don't use this to make pictures or recordings that pass for a real person or event.
 
 ## Is it private?
 
@@ -83,7 +113,9 @@ AI models can be wrong and still sound sure. Check anything important.
 
 **Which models can I use?** Open models from Hugging Face in the GGUF format, from families such as Qwen, Gemma and Granite. The list depends on your computer.
 
-**Where are my files?** Chats, settings and skills are in `%LOCALAPPDATA%\MyAI`. Models are in the folder you chose with the first download.
+**Where are my files?** Chats, settings and skills are in `%LOCALAPPDATA%\MyAI`, unless you chose another folder while installing. **Settings > MyAI folder** shows which one. Models are in the folder you chose with the first download.
+
+**Can I put MyAI on another drive?** Yes. The installer asks for two folders: one for the program and one for its data. If MyAI is installed already, close it and run the installer again with other folders. It moves everything, and nothing stays in AppData. Folders that need an administrator, such as `C:\Program Files`, don't work.
 
 **I already have models downloaded by MyAI.** Choose their folder under **Settings > Models folder**.
 
@@ -125,7 +157,7 @@ powershell -ExecutionPolicy Bypass -File package/build.ps1
 
 ## Thanks
 
-[llama.cpp](https://github.com/ggml-org/llama.cpp) runs the models, and they come from [Hugging Face](https://huggingface.co). The graphics card speeds and benchmarks are from [What Models?](https://whatmodelscanirun.com), under the MIT licence in [data/NOTICE.md](data/NOTICE.md). Searching old chats follows an idea from [MemPalace](https://github.com/MemPalace/mempalace).
+[llama.cpp](https://github.com/ggml-org/llama.cpp) runs the chat and speech models, [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) makes the images and videos, and the models come from [Hugging Face](https://huggingface.co). The graphics card speeds and benchmarks are from [What Models?](https://whatmodelscanirun.com), under the MIT licence in [data/NOTICE.md](data/NOTICE.md). Searching old chats follows an idea from [MemPalace](https://github.com/MemPalace/mempalace).
 
 ## Licence
 
@@ -135,6 +167,29 @@ MyAI is under the [MIT licence](LICENSE): you may use, change and share it, as l
 
 <details>
 <summary><b>What changed in each version</b></summary>
+
+### 0.4.0 (1 January 2027)
+
+- **Images:** describe one and MyAI makes it, or change a picture you already have.
+- **Video:** short clips without sound. They take several minutes on a laptop, and MyAI says how long before you start.
+- **Speech:** have a text read aloud in one of eight English voices.
+- MyAI suggests the models for these by your graphics card and memory, and can use both together.
+- If you ask for an image, a video or a recording in the chat, MyAI offers to make it.
+- **Only what you need:** images, audio and video are off until you switch them on in Settings.
+- **A section for each kind of work:** Chat, Image, Audio and Video each have their own models and keep what you made there.
+- **Tabs on the Models page:** Chat, Image, Audio and Video each list only their own models, also before you switch them on. Each section shows its models as well.
+- **Queue:** line up images, recordings and videos, and MyAI makes them one after another. The queue survives closing the app.
+- **From plan to finished work:** plan something in a chat, and MyAI turns it into a list you can edit and send to the other sections. It all stays in one project.
+- **Know before you download:** each image, video and speech model says what it is good for, the quality, size and length to expect, and what computer it needs.
+- **The best chat model for each task:** the Models page names it even if your computer cannot run it, says why, and shows the best one that does run.
+- **Your own models:** add a GGUF file you downloaded yourself. MyAI checks it and says whether it fits your computer.
+- **More chat models:** Gemma 3n, MedGemma 1.5, MiniCPM-V 4.5 and 4.6, and MolmoWeb2 in four sizes.
+- **Install it anywhere:** choose the folders for the program and for its data, on any drive. Run the installer again to move them later.
+- **Your width:** choose Narrow, Medium or Wide for the work area in Settings. They use 40, 60 or 80% of the space beside the history.
+- **A logo that shows work:** the star next to the name turns while a model is busy.
+- **Two more skills:** `/caveman` answers in short, blunt sentences, and `/canvas-design` draws a poster or cover. Chat now shows SVG drawings as pictures.
+- **Lighter:** MyAI needs far less memory to start, and the list of models opens in less than half the time. Chats you have left take at most 512 MB instead of up to 8 GB.
+- **Easier to read:** the texts in the app are about a third shorter.
 
 ### 0.3.0 (31 December 2026)
 

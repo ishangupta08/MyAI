@@ -1,11 +1,10 @@
-//! Downloads a model and the engine, starts a chat, and records the real speed.
+//! Downloads a model and the engine, starts them, and measures the real speed.
 //!
-//! Running a model takes three steps: `prepare` lists what is missing, `Job::fetch` downloads it, and
-//! `launch` starts the engine. The engine is llama.cpp's own server, a separate program that loads the
-//! model and answers on an address of this computer.
+//! `prepare` lists what is missing, `Job::fetch` downloads it, `launch` starts the engine. The engine is
+//! llama.cpp's
+//! server, a separate program.
 //!
-//! Afterwards `measure` times it. Real speeds go to speeds.json and real memory use to memory.json, and
-//! the formula in fit.rs learns from both.
+//! `measure` times it. speeds.json and memory.json keep the results for fit.rs.
 
 use crate::catalogue::{Catalogue, File, Model, Part, repo_files};
 use crate::fit::{self, Place, Plan};
@@ -19,7 +18,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
-/// One real measurement. `estimate` is what the formula said for an empty chat.
+/// One measured speed. `estimate` is the formula for an empty chat.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Speed {
     pub machine: String,
@@ -27,21 +26,21 @@ pub struct Speed {
     pub quant: String,
     pub place: Place,
     pub estimate: f64,
-    /// Version of the formula behind `estimate`.
+    /// The version of the formula.
     #[serde(default)]
     pub formula: u32,
     pub real: f64,
 }
 
-/// Memory one model really took, in GiB.
+/// The memory one model really took, in GiB.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Used {
     pub machine: String,
     pub model: String,
     pub quant: String,
-    /// Loaded with its file for images.
+    /// Loaded with its image file.
     pub images: bool,
-    /// The conversation length that was asked for.
+    /// The chat length asked for.
     pub asked: u64,
     pub gpu: f64,
     pub ram: f64,
@@ -50,20 +49,20 @@ pub struct Used {
     pub plain: bool,
 }
 
-/// Everything in memory.json, for all computers that ever used this folder.
+/// Everything in memory.json, from all computers.
 fn all_used(folder: &Path) -> Vec<Used> {
     let bytes = std::fs::read(folder.join("memory.json")).unwrap_or_default();
     serde_json::from_slice(&bytes).unwrap_or_default()
 }
 
-/// Only the entries of this computer.
+/// Only for this computer.
 pub fn used(folder: &Path, p: &Profile) -> Vec<Used> {
     let mut all = all_used(folder);
     all.retain(|u| u.machine == machine(p));
     all
 }
 
-/// Adds an entry, in place of an earlier one for the same model and settings.
+/// Saves an entry. Replaces the old one for the same model and settings.
 pub fn remember_used(folder: &Path, new: Used) -> Res<()> {
     let mut all = all_used(folder);
     let key = |u: &Used| (u.machine.clone(), u.model.clone(), u.quant.clone(), u.images, u.asked);
@@ -72,17 +71,17 @@ pub fn remember_used(folder: &Path, new: Used) -> Res<()> {
     Ok(std::fs::write(folder.join("memory.json"), serde_json::to_vec_pretty(&all)?)?)
 }
 
-/// The name a computer has in those files: its processor and graphics card.
+/// The name of a computer in those files.
 pub fn machine(p: &Profile) -> String {
     format!("{} | {}", p.cpu, p.gpu.as_ref().map_or("no GPU", |g| &g.name))
 }
 
-/// Measurements made on this machine. A missing file just means none yet.
+/// Speeds measured here. None if the file is missing.
 pub fn speeds(folder: &Path, p: &Profile, c: &Catalogue, context: u64) -> Vec<Speed> {
     let mut all = all_speeds(folder);
     all.retain(|s| s.machine == machine(p));
     for s in all.iter_mut().filter(|s| s.formula != fit::FORMULA) {
-        // Without a new estimate it still counts for its own model, not for others.
+        // Without a new estimate it counts only for its own model.
         let m = c.models.iter().find(|m| m.id == s.model);
         let plan = m.and_then(|m| fit::plan(p, m, m.files.iter().find(|f| f.quant == s.quant)?, context).ok());
         s.estimate = plan.filter(|x| x.place == s.place).map_or(0.0, |x| x.empty);
@@ -90,13 +89,13 @@ pub fn speeds(folder: &Path, p: &Profile, c: &Catalogue, context: u64) -> Vec<Sp
     all
 }
 
-/// Every speed measured so far, on any computer. A missing file means none.
+/// All measured speeds, from any computer.
 fn all_speeds(folder: &Path) -> Vec<Speed> {
     let bytes = std::fs::read(folder.join("speeds.json")).unwrap_or_default();
     serde_json::from_slice(&bytes).unwrap_or_default()
 }
 
-/// Keeps a measured speed for later recommendations.
+/// Saves a measured speed.
 pub fn remember(folder: &Path, p: &Profile, m: &Model, f: &File, plan: &Plan, real: f64) -> Res<()> {
     let new = Speed {
         machine: machine(p),
@@ -113,7 +112,7 @@ pub fn remember(folder: &Path, p: &Profile, m: &Model, f: &File, plan: &Plan, re
     Ok(std::fs::write(folder.join("speeds.json"), serde_json::to_vec_pretty(&all)?)?)
 }
 
-/// Asks a yes-or-no question in the terminal. Anything but yes means no.
+/// Asks yes or no in the terminal. Anything but yes is no.
 fn agreed(question: &str, yes: bool) -> bool {
     if yes {
         return true;
@@ -125,9 +124,36 @@ fn agreed(question: &str, yes: bool) -> bool {
     matches!(answer.trim().to_lowercase().as_str(), "y" | "yes")
 }
 
-/// Where a file from a repo is, or where it will go. Only the last part of its
-/// path is used, so a hostile name cannot point outside the folder.
-fn local(folder: &Path, model: &str, path: &str) -> Res<PathBuf> {
+/// The ids of added files start with this. The space keeps them apart from Hugging Face names.
+pub const OWN: &str = "your file/";
+
+/// The model files the user added.
+pub fn own_files(folder: &Path) -> Vec<PathBuf> {
+    settings::read(folder)["own"].as_array().into_iter().flatten().filter_map(|x| Some(x.as_str()?.into())).collect()
+}
+
+/// The id of an added file: its name without ending and part number.
+pub fn own_id(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let name = name.strip_suffix(".gguf").unwrap_or(&name);
+    format!("{OWN}{}", crate::catalogue::whole(name))
+}
+
+/// The image file of an added model. Only if its folder holds no other model.
+fn own_picture(folder: &Path, id: &str) -> Option<PathBuf> {
+    let dir = own_files(folder).into_iter().find(|p| own_id(p) == id)?.parent()?.to_path_buf();
+    let files = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path());
+    let (pictures, models): (Vec<_>, Vec<_>) = files.filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("gguf")))
+        .partition(|p| p.file_name().unwrap_or_default().to_string_lossy().to_lowercase().contains("mmproj"));
+    (pictures.len() == 1 && models.iter().all(|p| own_id(p) == id)).then(|| pictures[0].clone())
+}
+
+/// Where a file is, or will go. Uses only the last part of its path, so it stays inside the folder.
+pub fn local(folder: &Path, model: &str, path: &str) -> Res<PathBuf> {
+    // Added files stay where they are.
+    if model.starts_with(OWN) {
+        return Ok(path.into());
+    }
     let name = path.rsplit('/').next().unwrap_or("");
     if name.is_empty() || name.starts_with('.') || name.contains(['\\', ':']) {
         return Err(format!("unsafe file name: {path}").into());
@@ -141,25 +167,41 @@ pub fn own_folder(model: &str) -> String {
     model.replace(['/', '\\', ':'], "--")
 }
 
-/// The model's folder in each place models are kept; new files go to the first.
+/// The model's folder in each place. New files go to the first.
 fn folders_of(folder: &Path, model: &str) -> Vec<PathBuf> {
     settings::model_folders(folder).iter().map(|d| d.join(own_folder(model))).collect()
 }
 
-/// All of a model's files, wherever they are kept.
+/// All of a model's files.
 fn files_of(folder: &Path, model: &str) -> Vec<PathBuf> {
     let all = folders_of(folder, model).into_iter().filter_map(|d| std::fs::read_dir(d).ok());
     all.flat_map(|d| d.flatten().map(|e| e.path())).filter(|p| p.is_file()).collect()
 }
 
-/// Whether all files of this version are here and complete.
+/// Are all files of this version here and complete?
 pub fn downloaded(folder: &Path, model: &str, f: &File) -> bool {
     f.parts.iter().all(|x| local(folder, model, &x.path).is_ok_and(|path| present(&path, x.bytes)))
 }
 
-/// Checking the size is enough here, and much quicker than the checksum.
-fn present(path: &Path, bytes: u64) -> bool {
-    // Files get their final name only after the checksum passed.
+/// The complete versions of a model. Reads each folder once.
+pub fn versions<'a>(folder: &Path, m: &'a Model) -> Vec<&'a File> {
+    if m.id.starts_with(OWN) {
+        return m.files.iter().filter(|f| downloaded(folder, &m.id, f)).collect();
+    }
+    // Windows ignores capitals in names.
+    let plain = |name: &str| if cfg!(windows) { name.to_lowercase() } else { name.into() };
+    let mut here = std::collections::HashMap::new();
+    for path in files_of(folder, &m.id) {
+        let name = plain(&path.file_name().unwrap_or_default().to_string_lossy());
+        here.entry(name).or_insert(path);
+    }
+    let whole = |x: &Part| here.get(&plain(x.path.rsplit('/').next().unwrap_or(""))).is_some_and(|p| present(p, x.bytes));
+    m.files.iter().filter(|f| f.parts.iter().all(whole)).collect()
+}
+
+/// Checks the size only, which is quick.
+pub fn present(path: &Path, bytes: u64) -> bool {
+    // Files get their name after the checksum is right.
     std::fs::metadata(path).is_ok_and(|m| m.len() == bytes)
 }
 
@@ -171,36 +213,42 @@ pub struct Options {
     pub engine: Option<PathBuf>,
 }
 
-/// The downloaded file that lets a model read images.
+/// The downloaded image file.
 pub fn picture_file(folder: &Path, model: &str) -> Option<PathBuf> {
+    if model.starts_with(OWN) {
+        return own_picture(folder, model);
+    }
     files_of(folder, model).into_iter().find(|p| {
         let name = p.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
         name.contains("mmproj") && name.ends_with(".gguf")
     })
 }
 
-/// Files to remove with one version of a model. The last version takes the
-/// model's whole folder with it, including the file for images.
+/// The files to delete with a version. The last version takes the whole folder.
 fn belongings(folder: &Path, m: &Model, f: &File) -> Res<Vec<PathBuf>> {
-    let others = m.files.iter().any(|x| x.quant != f.quant && downloaded(folder, &m.id, x));
+    // Never delete files the user added.
+    if m.id.starts_with(OWN) {
+        return Ok(vec![]);
+    }
+    let others = versions(folder, m).iter().any(|x| x.quant != f.quant);
     if others {
         return f.parts.iter().map(|x| local(folder, &m.id, &x.path)).collect();
     }
     Ok(files_of(folder, &m.id))
 }
 
-/// Disk space that deleting this version gives back.
+/// Space that deleting this version frees.
 pub fn frees(folder: &Path, m: &Model, f: &File) -> u64 {
     let files = belongings(folder, m, f).unwrap_or_default();
     files.iter().filter_map(|p| Some(std::fs::metadata(p).ok()?.len())).sum()
 }
 
-/// Deletes one version. This cannot be undone; the app asks first.
+/// Deletes a version for good. The app asks first.
 pub fn delete(folder: &Path, m: &Model, f: &File) -> Res<()> {
     for path in belongings(folder, m, f)? {
         std::fs::remove_file(&path).map_err(|e| format!("{} could not be deleted: {e}", path.display()))?;
     }
-    // Only goes if empty, so nothing else is lost.
+    // Only removes empty folders.
     for dir in folders_of(folder, &m.id) {
         let _ = std::fs::remove_dir(dir);
     }
@@ -218,11 +266,13 @@ pub struct Job {
     pub need: u64,
 }
 
-/// Works out what is missing for this version: model files, the file for images if wanted, and the
-/// engine if there is none yet. Downloads nothing.
+/// Lists what is missing: model, image file, engine. Downloads nothing.
 pub fn prepare(
     http: &Http, folder: &Path, p: &Profile, m: &Model, f: &File, images: bool, engine: Option<&Path>,
 ) -> Res<Job> {
+    if m.id.starts_with(OWN) && !downloaded(folder, &m.id, f) {
+        return Err("this file has been moved, changed or deleted. Add it again under Models".into());
+    }
     let mut parts: Vec<Part> = f.parts.clone();
     let have = picture_file(folder, &m.id).filter(|_| images);
     if images && have.is_none() && m.vision_bytes > 0 {
@@ -242,11 +292,11 @@ pub fn prepare(
     Ok(Job { wanted, first, picture, engine, setup, need })
 }
 
-/// The model that turns speech into text. It is not in the catalogue, as it cannot chat.
+/// The voice typing model. It cannot chat, so it is not in the list.
 pub const SPEECH: &str = "ggml-org/Qwen3-ASR-0.6B-GGUF";
-/// One fixed version of the model's page, so that the files always match the checksums below.
+/// One fixed version, so the checksums fit.
 pub const SPEECH_REVISION: &str = "b98bf4381df3b400b929dcaff0dc83b6dafe221b";
-/// Name, size in bytes and checksum. The second file is the part that listens.
+/// Name, size and checksum. The second file listens.
 const SPEECH_FILES: [(&str, u64, &str); 2] = [
     ("Qwen3-ASR-0.6B-Q8_0.gguf", 804_749_536, "05c9e10cecb37f6fc0cac0e786195dba82f12c15021f0b8a09473dbf3b6f090d"),
     ("mmproj-Qwen3-ASR-0.6B-Q8_0.gguf", 214_392_544, "3b5e371a03e7d14bc1b5a66f38ff3c5eec3a99b3f96deb72b3814da9adafb16d"),
@@ -264,24 +314,24 @@ pub fn prepare_speech(http: &Http, folder: &Path, p: &Profile, engine: Option<&P
     Ok(Job { wanted, first, picture, engine, setup, need })
 }
 
-/// Bytes the speech model takes on disk; 0 if it is not complete.
+/// Size of the voice typing model, or 0 if not complete.
 pub fn speech_size(folder: &Path) -> u64 {
     let all = SPEECH_FILES.iter().all(|x| local(folder, SPEECH, x.0).is_ok_and(|p| present(&p, x.1)));
     if all { SPEECH_FILES.iter().map(|x| x.1).sum() } else { 0 }
 }
 
-/// Deletes the files for voice typing.
+/// Deletes the voice typing model.
 pub fn delete_speech(folder: &Path) -> Res<()> {
     for x in SPEECH_FILES {
         let path = local(folder, SPEECH, x.0)?;
         std::fs::remove_file(&path).map_err(|e| format!("{} could not be deleted: {e}", path.display()))?;
-        // Only goes if empty.
+        // Only removes an empty folder.
         let _ = path.parent().map(std::fs::remove_dir);
     }
     Ok(())
 }
 
-/// Runs on the processor, so the chat model keeps the graphics card to itself.
+/// Runs on the processor, so the chat model keeps the card.
 pub fn launch_speech(folder: &Path, engine: &Path, job: &Job, stop: &AtomicBool) -> Res<Server> {
     let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
     let mut cmd = Command::new(engine);
@@ -290,33 +340,36 @@ pub fn launch_speech(folder: &Path, engine: &Path, job: &Job, stop: &AtomicBool)
     Server::open(cmd, port, &folder.join("speech.log"), stop, false, 4096, false)
 }
 
+/// Stops a download that does not fit on the disk.
+pub fn check_room(folder: &Path, need: u64) -> Res<()> {
+    let place = &settings::model_folders(folder)[0];
+    let free = hw::disk_free(place);
+    // Archives need room to unpack.
+    if need as f64 * 1.3 / GIB > free {
+        return Err(format!("not enough space in {}: {:.1} GB to download, {free:.1} GB free", place.display(), need as f64 / 1e9).into());
+    }
+    Ok(())
+}
+
 impl Job {
-    /// Whether any of the model's own files are missing, not just the engine.
+    /// Is a model file missing, not just the engine?
     pub fn for_models(&self) -> bool {
         !self.wanted.is_empty()
     }
 
-    /// Stops before a download that would not fit on the disk.
+    /// Stops a download that does not fit on the disk.
     pub fn check_room(&self, folder: &Path) -> Res<()> {
-        let place = &settings::model_folders(folder)[0];
-        let free = hw::disk_free(place);
-        // Archives need room to unpack as well.
-        if self.need as f64 * 1.3 / GIB > free {
-            return Err(format!(
-                "not enough space in {}: {:.1} GB to download, {free:.1} GB free", place.display(), self.need as f64 / 1e9
-            ).into());
-        }
-        Ok(())
+        check_room(folder, self.need)
     }
 
-    /// Name, size and source of each file to download.
+    /// Name, size and source of each file.
     pub fn files(&self, id: &str) -> Vec<(String, u64, String)> {
         let model = self.wanted.iter().map(|(x, _)| (x.path.clone(), x.bytes, format!("huggingface.co/{id}")));
         let engine = self.setup.iter().map(|s| (s.name.clone(), s.bytes, "github.com/ggml-org/llama.cpp".into()));
         model.chain(engine).collect()
     }
 
-    /// Downloads what is missing and returns the engine.
+    /// Downloads what is missing. Returns the engine.
     pub fn fetch(&self, http: &Http, folder: &Path, id: &str, revision: &str) -> Res<PathBuf> {
         for (part, path) in &self.wanted {
             http.download(&file_url(id, revision, &part.path), path, part.bytes, &part.sha256)?;
@@ -328,7 +381,7 @@ impl Job {
     }
 }
 
-/// Starts the engine; if that fails, once more with a smaller plan.
+/// Starts the engine. If it fails, tries a smaller plan.
 pub fn launch(
     folder: &Path, engine: &Path, m: &Model, f: &File, plan: &Plan, job: &Job, log: &str, plain: bool, stop: &AtomicBool,
 ) -> Res<Server> {
@@ -351,7 +404,7 @@ pub fn launch(
     })
 }
 
-/// Returns false if the user said no.
+/// Runs a model from the terminal. False if the user said no.
 pub fn run(folder: &Path, p: &Profile, m: &Model, f: &File, plan: &Plan, o: &Options) -> Res<bool> {
     let http = Http::new();
     let mut job = prepare(&http, folder, p, m, f, o.images, o.engine.as_deref())?;
@@ -397,34 +450,35 @@ pub fn run(folder: &Path, p: &Profile, m: &Model, f: &File, plan: &Plan, o: &Opt
     }
     println!("Press Enter to stop.");
     let mut line = String::new();
-    // Without a keyboard attached, run until the engine is stopped.
+    // No keyboard: run until the engine stops.
     if std::io::stdin().lock().read_line(&mut line)? == 0 {
         server.child.wait()?;
     }
     Ok(true)
 }
 
-/// Where the engine listens. The page itself has another one.
+/// The engine's port.
 const PORT: u16 = 8642;
-/// Some models hang on some graphics cards in their first calculation.
+/// RAM in MB for chats the user left, so going back is quick. The engine would take up to 8192.
+const LEFT_CHATS: &str = "512";
+/// The error when a model hangs on its first calculation.
 const STUCK: &str = "The engine got stuck";
 
-/// A running engine with one model in it. Letting go of this value closes the engine and frees its
-/// memory; see `Drop` below.
+/// A running engine. Dropping it closes the engine and frees the memory.
 pub struct Server {
     child: Child,
     pub url: String,
-    /// Started with the file for reading images.
+    /// Started with the image file.
     pub images: bool,
-    /// Conversation length it was started with.
+    /// The chat length it was started with.
     pub context: u64,
-    /// Started with less than planned, so its speed says nothing about the plan.
+    /// Started smaller than planned, so its speed does not count.
     pub reduced: bool,
     /// Started without flash attention.
     pub plain: bool,
 }
 
-// Closes the engine as soon as nobody holds it any more, and waits until it is gone.
+// Closes the engine and waits until it is gone.
 impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.child.kill();
@@ -432,7 +486,7 @@ impl Drop for Server {
     }
 }
 
-/// How the engine should place the model. The second attempt asks for less.
+/// How to place the model. The second try asks for less.
 fn settings(m: &Model, plan: &Plan, attempt: u32) -> Vec<String> {
     let layers = m.header.layers;
     let (context, gpu, experts) = match attempt {
@@ -445,25 +499,25 @@ fn settings(m: &Model, plan: &Plan, attempt: u32) -> Vec<String> {
     if plan.place == Place::Cpu {
         args.extend(["-dev".into(), "none".into()]);
     } else {
-        // One more than the layer count includes the output step.
+        // One more than the layers: the output step.
         let gpu = if gpu >= layers { layers + 1 } else { gpu };
         args.extend(["-ngl".into(), gpu.to_string()]);
     }
     if experts > 0 {
         args.extend(["-ncmoe".into(), experts.to_string()]);
     }
-    // Read the whole file at the start; otherwise early replies wait for the disk.
+    // Read the whole file first, or early answers are slow.
     args.extend(["-lm".into(), "none".into()]);
     args
 }
 
 impl Server {
+    /// Starts the program with its options.
     fn start(
         engine: &Path, model: &Path, picture: Option<&Path>, m: &Model, plan: &Plan, attempt: u32, plain: bool, log: &Path,
         stop: &AtomicBool,
     ) -> Res<Server> {
-        // Always the same port if possible: the browser keeps chats per address.
-        // 127.0.0.1 can only be reached from this computer.
+        // Same port if possible. 127.0.0.1 is only open to this computer.
         let port = std::net::TcpListener::bind(("127.0.0.1", PORT))
             .or_else(|_| std::net::TcpListener::bind("127.0.0.1:0"))?
             .local_addr()?
@@ -482,14 +536,27 @@ impl Server {
         Ok(s)
     }
 
-    /// Starts the engine and waits until it can answer.
-    fn open(
+    /// Starts the chat engine and waits until it answers.
+    pub fn open(
         mut cmd: Command, port: u16, log: &Path, stop: &AtomicBool, images: bool, context: u64, reduced: bool,
     ) -> Res<Server> {
+        // Low priority, so other programs come first.
+        cmd.args(["--prio", "-1", "-cram", LEFT_CHATS, "--host", "127.0.0.1", "--port", &port.to_string()]);
+        Server::wait(cmd, port, log, stop, images, context, reduced, "health")
+    }
+
+    /// The same for the image and video engine.
+    pub fn open_plain(cmd: Command, port: u16, log: &Path, stop: &AtomicBool) -> Res<Server> {
+        Server::wait(cmd, port, log, stop, false, 0, false, "sdcpp/v1/capabilities")
+    }
+
+    /// Starts a program and waits until it answers at this address.
+    #[allow(clippy::too_many_arguments)]
+    fn wait(
+        mut cmd: Command, port: u16, log: &Path, stop: &AtomicBool, images: bool, context: u64, reduced: bool, ready: &str,
+    ) -> Res<Server> {
         let out = std::fs::File::create(log)?;
-        // Low priority: as fast as ever, but other programs come first when they need the processor.
-        cmd.args(["--prio", "-1", "--host", "127.0.0.1", "--port", &port.to_string()]);
-        // Microsoft's files that the engine needs come with the installed program. A computer that has them uses its own.
+        // Uses the Microsoft files that come with MyAI, unless the computer has them.
         let extra = std::env::current_exe()?.with_file_name("runtime");
         if extra.is_dir() {
             let path = std::env::var_os("PATH").unwrap_or_default();
@@ -501,8 +568,7 @@ impl Server {
         let mut read: Option<Instant> = None;
         let start = Instant::now();
         let agent = agent(5);
-        // Ask again every fifth of a second: did the user cancel, did the engine quit, is it ready, or
-        // is it stuck?
+        // Check five times a second: cancelled, ended, ready or stuck?
         while start.elapsed() < Duration::from_secs(600) {
             if stop.load(Relaxed) {
                 return Err("cancelled".into());
@@ -510,10 +576,10 @@ impl Server {
             if let Some(status) = s.child.try_wait()? {
                 return Err(format!("The engine could not load the model ({status})").into());
             }
-            if agent.get(format!("{}/health", s.url)).call().is_ok() {
+            if agent.get(format!("{}/{ready}", s.url)).call().is_ok() {
                 return Ok(s);
             }
-            // The engine writes this once the file is read; its first calculation takes seconds.
+            // The file is read. The first calculation takes seconds.
             if read.is_none() && std::fs::read(log).is_ok_and(|b| String::from_utf8_lossy(&b).contains("threadpool init")) {
                 read = Some(Instant::now());
             }
@@ -525,7 +591,7 @@ impl Server {
         Err("The engine took more than 10 minutes to load the model".into())
     }
 
-    /// Ordinary memory the engine takes at this moment, in GiB.
+    /// RAM the engine uses now, in GiB.
     pub fn memory(&self) -> Option<f64> {
         use sysinfo::{Pid, ProcessesToUpdate, System};
         let (mut all, id) = (System::new(), Pid::from_u32(self.child.id()));
@@ -533,13 +599,13 @@ impl Server {
         Some(all.process(id)?.memory() as f64 / GIB)
     }
 
-    /// False once the engine has quit or crashed.
+    /// False if the engine quit.
     pub fn alive(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
     }
 }
 
-/// Writes 64 tokens twice; the first round only warms up.
+/// Writes 64 tokens twice. The first time only warms up.
 pub fn measure(url: &str) -> Res<f64> {
     let agent = agent(300);
     let mut speed = 0.0;
@@ -554,25 +620,25 @@ pub fn measure(url: &str) -> Res<f64> {
     Ok(speed)
 }
 
-/// A connection that gives up after this many seconds.
+/// A connection that gives up after some seconds.
 pub fn agent(seconds: u64) -> ureq::Agent {
     ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(seconds))).build().into()
 }
 
-/// Keeps Windows from opening a terminal for a program that runs in the background.
+/// No terminal window for background programs.
 pub fn quiet(cmd: &mut Command) -> &mut Command {
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(cmd, 0x0800_0000); // CREATE_NO_WINDOW
     cmd
 }
 
-/// Has Windows close the engine when MyAI ends, even if it crashes. Otherwise the model would stay in memory.
+/// Lets Windows close the engine when MyAI ends, even after a crash.
 fn end_with_us(child: &Child) {
     #[cfg(windows)]
     {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::System::JobObjects::*;
-        // Windows calls this a job: when the last program holding it ends, everything in it is closed.
+        // Windows calls this a job. It closes everything in it at the end.
         static GROUP: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| unsafe {
             let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
             let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
@@ -587,7 +653,7 @@ fn end_with_us(child: &Child) {
     let _ = child;
 }
 
-/// Opens an address or a folder with whatever the system uses for it.
+/// Opens an address or folder in the usual program.
 pub fn open_browser(url: &str) {
     let program = match std::env::consts::OS {
         "windows" => "explorer",
@@ -599,43 +665,58 @@ pub fn open_browser(url: &str) {
     }
 }
 
-/// The engine's file name on this system.
+/// The engine's file name.
 const SERVER: &str = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
 
-/// Looks for an engine: where the user said, then in our own folder, then among the programs installed
-/// on this computer.
-fn find_engine(folder: &Path, given: Option<&Path>) -> Option<PathBuf> {
-    /// Looks in a folder and the folders inside it, `depth` levels down.
-    fn search(dir: &Path, depth: u32) -> Option<PathBuf> {
-        let here = dir.join(SERVER);
+/// The engine that makes images and videos.
+const PAINTER: &str = if cfg!(windows) { "sd-server.exe" } else { "sd-server" };
+/// The tested release. Others may work differently.
+const PAINTER_BUILD: &str = "master-1352-400a530";
+
+/// The engine for chat and speech, if it is here.
+pub fn find_engine(folder: &Path, given: Option<&Path>) -> Option<PathBuf> {
+    find(folder, given, SERVER)
+}
+
+/// The engine for images and videos, if it is here.
+pub fn find_painter(folder: &Path) -> Option<PathBuf> {
+    find(&folder.join("engine").join(format!("sd-{PAINTER_BUILD}")), None, PAINTER)
+        .or_else(|| find(folder, None, PAINTER))
+}
+
+/// Looks for an engine: the user's choice, our folder, then installed programs.
+fn find(folder: &Path, given: Option<&Path>, name: &str) -> Option<PathBuf> {
+    /// Searches a folder, `depth` levels deep.
+    fn search(dir: &Path, depth: u32, name: &str) -> Option<PathBuf> {
+        let here = dir.join(name);
         if here.is_file() {
             return Some(here);
         }
         let mut dirs: Vec<_> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).collect();
         dirs.retain(|d| d.is_dir() && !d.ends_with("download"));
         dirs.sort();
-        // Newest build first.
-        dirs.iter().rev().filter(|_| depth > 0).find_map(|d| search(d, depth - 1))
+        // Newest first.
+        dirs.iter().rev().filter(|_| depth > 0).find_map(|d| search(d, depth - 1, name))
     }
     if let Some(g) = given {
-        return if g.is_file() { Some(g.into()) } else { search(g, 2) };
+        return if g.is_file() { Some(g.into()) } else { search(g, 2, name) };
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
-    search(&folder.join("engine"), 3)
-        .or_else(|| std::env::split_paths(&path).map(|d| d.join(SERVER)).find(|f| f.is_file()))
+    search(&folder.join("engine"), 3, name)
+        .or_else(|| std::env::split_paths(&path).map(|d| d.join(name)).find(|f| f.is_file()))
 }
 
-/// One file of an engine release.
+/// One file of a release.
 #[derive(Clone, Debug)]
-struct Asset {
-    name: String,
+pub struct Asset {
+    pub name: String,
     url: String,
-    bytes: u64,
+    pub bytes: u64,
     sha256: String,
     build: String,
 }
 
-/// Patterns for the llama.cpp files this computer needs.
+/// Names of the llama.cpp files for this computer.
 fn engine_names(os: &str, cpu: &str, backend: &str, old_nvidia: bool) -> Res<Vec<String>> {
     let cpu = match cpu {
         "x86_64" => "x64",
@@ -650,7 +731,7 @@ fn engine_names(os: &str, cpu: &str, backend: &str, old_nvidia: bool) -> Res<Vec
         other => return Err(format!("llama.cpp has no ready build for {other}").into()),
     };
     Ok(match backend {
-        // CUDA 13 dropped cards from before the RTX 20 and GTX 16 series.
+        // CUDA 13 needs at least an RTX 20 or GTX 16 card.
         "CUDA" => {
             let version = if old_nvidia && cpu == "x64" { "12" } else { "13" };
             let rest = format!(r"-bin-{system}-cuda-{version}\.\d+-{cpu}{end}");
@@ -658,35 +739,26 @@ fn engine_names(os: &str, cpu: &str, backend: &str, old_nvidia: bool) -> Res<Vec
         }
         "CPU" if system == "win" => vec![format!(r"llama-b\d+-bin-win-cpu-{cpu}{end}")],
         "CPU" => vec![format!(r"llama-b\d+-bin-ubuntu-{cpu}{end}")],
-        // Vulkan runs on AMD and Intel cards without extra drivers.
+        // Vulkan needs no extra drivers.
         _ => vec![format!(r"llama-b\d+-bin-{system}-vulkan-{cpu}{end}")],
     })
 }
 
-/// Whether the whole name fits the pattern.
+/// Does the whole name match?
 fn matches(name: &str, pattern: &str) -> bool {
     regex::Regex::new(&format!("^{pattern}$")).is_ok_and(|r| r.is_match(name))
 }
 
-/// Finds the engine for this computer among the releases on GitHub. NVIDIA cards need a second file
-/// with NVIDIA's own libraries.
-fn engine_files(http: &Http, p: &Profile) -> Res<Vec<Asset>> {
+/// Finds the engine on GitHub. NVIDIA cards need a second file.
+pub fn engine_files(http: &Http, p: &Profile) -> Res<Vec<Asset>> {
     let backend = p.gpu.as_ref().map_or("CPU", |g| g.backend.as_str());
     let old = p.gpu.as_ref().and_then(|g| llmfit_core::hardware::gpu_compute_capability(&g.name)).is_some_and(|c| c < (7, 5));
     let names = engine_names(std::env::consts::OS, std::env::consts::ARCH, backend, old)?;
-    // The newest release is sometimes still being filled, so take the newest complete one.
+    // The newest release may be incomplete, so take the newest complete one.
     let releases = http.json("https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=15")?;
     for r in releases.as_array().into_iter().flatten() {
         let build = r["tag_name"].as_str().unwrap_or("");
-        let assets: Vec<Asset> = r["assets"].as_array().into_iter().flatten().filter_map(|a| {
-            Some(Asset {
-                name: a["name"].as_str()?.into(),
-                url: a["browser_download_url"].as_str()?.into(),
-                bytes: a["size"].as_u64()?,
-                sha256: a["digest"].as_str()?.strip_prefix("sha256:")?.into(),
-                build: build.into(),
-            })
-        }).collect();
+        let assets = assets(r, build);
         let found: Vec<Asset> = names.iter().filter_map(|n| assets.iter().find(|a| matches(&a.name, n)).cloned()).collect();
         if found.len() == names.len() && !build.contains(['/', '\\', '.']) {
             return Ok(found);
@@ -695,18 +767,62 @@ fn engine_files(http: &Http, p: &Profile) -> Res<Vec<Asset>> {
     Err("no ready llama.cpp build found for this computer. Install llama.cpp and pass --engine".into())
 }
 
-/// Downloads and unpacks the engine into engine/<build>.
-fn install_engine(http: &Http, folder: &Path, files: &[Asset]) -> Res<PathBuf> {
+/// The files of a release that have a checksum.
+fn assets(release: &serde_json::Value, build: &str) -> Vec<Asset> {
+    release["assets"].as_array().into_iter().flatten().filter_map(|a| {
+        Some(Asset {
+            name: a["name"].as_str()?.into(),
+            url: a["browser_download_url"].as_str()?.into(),
+            bytes: a["size"].as_u64()?,
+            sha256: a["digest"].as_str()?.strip_prefix("sha256:")?.into(),
+            build: build.into(),
+        })
+    }).collect()
+}
+
+/// The image engine for this system. Vulkan runs on every card and is much smaller.
+fn painter_name(os: &str, cpu: &str, card: bool) -> Option<&'static str> {
+    Some(match (os, cpu, card) {
+        ("windows", "x86_64", true) => r"sd-.*-bin-win-vulkan-x64\.zip",
+        ("windows", "x86_64", false) => r"sd-.*-bin-win-cpu-x64\.zip",
+        ("linux", "x86_64", true) => r"sd-.*-bin-Linux-.*-x86_64-vulkan\.zip",
+        ("linux", "x86_64", false) => r"sd-.*-bin-Linux-Ubuntu-[\d.]+-x86_64\.zip",
+        ("macos", "aarch64", _) => r"sd-.*-bin-Darwin-.*-arm64\.zip",
+        _ => return None,
+    })
+}
+
+/// Finds the image engine on GitHub.
+pub fn painter_files(http: &Http, p: &Profile) -> Res<Vec<Asset>> {
+    let name = painter_name(std::env::consts::OS, std::env::consts::ARCH, p.gpu.is_some())
+        .ok_or("there is no ready engine for images on this system")?;
+    let r = http.json(&format!("https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/tags/{PAINTER_BUILD}"))?;
+    let found = assets(&r, &format!("sd-{PAINTER_BUILD}")).into_iter().find(|a| matches(&a.name, name));
+    Ok(vec![found.ok_or("the engine for images is no longer on GitHub. Look for a newer version of MyAI.")?])
+}
+
+/// Installs the image engine.
+pub fn install_painter(http: &Http, folder: &Path, files: &[Asset]) -> Res<PathBuf> {
+    install(http, folder, files, PAINTER)
+}
+
+/// Installs the chat and speech engine.
+pub fn install_engine(http: &Http, folder: &Path, files: &[Asset]) -> Res<PathBuf> {
+    install(http, folder, files, SERVER)
+}
+
+/// Downloads and unpacks an engine into engine/<build>.
+fn install(http: &Http, folder: &Path, files: &[Asset], name: &str) -> Res<PathBuf> {
     let build = &files.first().ok_or("nothing to install")?.build;
     let base = folder.join("engine");
     let (archives, fresh, done) = (base.join("download"), base.join(format!("{build}.new")), base.join(build));
-    // Unpack beside, then rename: a half-unpacked engine is never used.
+    // Unpack beside, then rename, so it is never half done.
     let _ = std::fs::remove_dir_all(&fresh);
     std::fs::create_dir_all(&fresh)?;
     for a in files {
         let path = archives.join(&a.name);
         http.download(&a.url, &path, a.bytes, &a.sha256)?;
-        // Windows ships a tar that also reads zip; other tars on the PATH may not.
+        // Use the tar of Windows: it reads zip files.
         let tar = match std::env::var("SystemRoot") {
             Ok(root) if cfg!(windows) => format!("{root}\\System32\\tar.exe"),
             _ => "tar".into(),
@@ -716,15 +832,15 @@ fn install_engine(http: &Http, folder: &Path, files: &[Asset]) -> Res<PathBuf> {
         }
         std::fs::remove_file(&path)?;
     }
-    // Library archives may unpack into their own folder; the engine needs them beside it.
-    let server = find_engine(folder, Some(&fresh)).ok_or("the download holds no llama-server")?;
+    // The engine needs its library files beside it.
+    let server = find(folder, Some(&fresh), name).ok_or_else(|| format!("the download holds no {name}"))?;
     let home = server.parent().ok_or("bad engine folder")?.to_path_buf();
     gather(&fresh, &home)?;
     std::fs::rename(&fresh, &done)?;
-    find_engine(folder, Some(&done)).ok_or_else(|| "engine setup failed".into())
+    find(folder, Some(&done), name).ok_or_else(|| "engine setup failed".into())
 }
 
-/// Moves all files from the folders below into one.
+/// Moves all files up into one folder.
 fn gather(from: &Path, to: &Path) -> Res<()> {
     for e in std::fs::read_dir(from)?.flatten() {
         let path = e.path();
@@ -744,6 +860,24 @@ fn gather(from: &Path, to: &Path) -> Res<()> {
 
 #[cfg(test)]
 mod tests {
+    /// Names as they are in the release MyAI uses.
+    #[test]
+    fn every_system_gets_the_right_image_engine() {
+        let all = [
+            "cudart-sd-bin-win-cu12-x64.zip", "sd-master-400a530-bin-Darwin-macOS-26.7.3-arm64.zip",
+            "sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64-cuda12.zip", "sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip",
+            "sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64.zip", "sd-master-400a530-bin-win-cpu-x64.zip",
+            "sd-master-400a530-bin-win-cuda12-x64.zip", "sd-master-400a530-bin-win-vulkan-x64.zip",
+        ];
+        let pick = |os, cpu, card| all.iter().filter(|a| painter_name(os, cpu, card).is_some_and(|n| matches(a, n))).copied().collect::<Vec<_>>();
+        assert_eq!(pick("windows", "x86_64", true), ["sd-master-400a530-bin-win-vulkan-x64.zip"]);
+        assert_eq!(pick("windows", "x86_64", false), ["sd-master-400a530-bin-win-cpu-x64.zip"]);
+        assert_eq!(pick("linux", "x86_64", true), ["sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip"]);
+        assert_eq!(pick("linux", "x86_64", false), ["sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64.zip"]);
+        assert_eq!(pick("macos", "aarch64", true), ["sd-master-400a530-bin-Darwin-macOS-26.7.3-arm64.zip"]);
+        assert!(pick("windows", "aarch64", true).is_empty());
+    }
+
     use super::*;
 
     #[test]

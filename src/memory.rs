@@ -1,11 +1,7 @@
-//! Finds the parts of old chats that matter for a question, word for word.
+//! Finds the parts of old chats that fit a question.
 //!
-//! The approach follows MemPalace (github.com/MemPalace/mempalace, MIT): chats are kept
-//! in full, searched by exchange, and only a few pieces are given to the model.
-//! Here the search goes by words, so it needs no extra model.
-//!
-//! Two things use this: the search box above the history, and "Use past chats", which gives the model
-//! matching pieces of old chats along with a question.
+//! It searches by words, so it needs no extra model. The idea comes from MemPalace
+//! (github.com/MemPalace/mempalace, MIT). The history search and "Use past chats" use it.
 
 use crate::chats::{self, Chat, Message};
 use crate::http::Res;
@@ -13,16 +9,16 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-/// Letters in one piece.
+/// Letters per piece.
 const PIECE: usize = 800;
 
-/// Words that are in every text and say nothing about what it is about.
+/// Common words that say nothing about the topic.
 const COMMON: &str = " a an the and or but if then than so of to in on at by for from with about as into is are was were be been am \
     do does did done have has had i me my you your we us our it its he she they them this that these those there here what which who whom \
     when where why how can could would should will shall may might must not no yes please again tell give show say said get got just also \
     some any all more most much many very use used make made let want need know think like one ";
 
-/// Words in a plain form. Scripts without spaces are taken letter by letter.
+/// Words in a plain form. Scripts without spaces go letter by letter.
 fn words(text: &str) -> Vec<String> {
     let mut out = vec![];
     for w in text.to_lowercase().split(|c: char| !c.is_alphanumeric()) {
@@ -35,7 +31,7 @@ fn words(text: &str) -> Vec<String> {
     out
 }
 
-/// "prices" and "price", "planned" and "plan" should meet.
+/// Makes "prices" match "price", and "planned" match "plan".
 fn stem(w: &str) -> &str {
     if !w.is_ascii() || w.len() < 4 || w.ends_with("ss") {
         return w;
@@ -46,7 +42,7 @@ fn stem(w: &str) -> &str {
     if b.len() > 3 && b[b.len() - 1] == b[b.len() - 2] { &w[..w.len() - 1] } else { w }
 }
 
-/// Splits at line ends where it can.
+/// Cuts a text into pieces, at line ends if it can.
 fn split(text: &str) -> Vec<String> {
     let mut out = vec![String::new()];
     for line in text.split_inclusive('\n') {
@@ -74,7 +70,7 @@ fn split(text: &str) -> Vec<String> {
     out
 }
 
-/// A question with its answer, and documents by their parts.
+/// Questions with their answers, and documents in parts.
 fn pieces(messages: &[Message]) -> Vec<String> {
     let mut out = vec![];
     let mut now = String::new();
@@ -95,15 +91,14 @@ fn pieces(messages: &[Message]) -> Vec<String> {
     out
 }
 
-/// A piece that matches, and how well.
+/// A match, and how good it is.
 struct Hit<'a> {
     chat: &'a Chat,
     text: String,
     score: f64,
 }
 
-/// Ranks pieces by the usual measure for word search (BM25). `least` is how much of the
-/// question, weighed by how rare its words are, a piece must contain.
+/// Ranks pieces with BM25, the usual way to search words. `least` is how much of the question must match.
 fn rank<'a>(all: Vec<(&'a Chat, String)>, query: &str, least: f64, starts: bool) -> Vec<Hit<'a>> {
     let mut asked = words(query);
     let mut seen = HashSet::new();
@@ -111,7 +106,7 @@ fn rank<'a>(all: Vec<(&'a Chat, String)>, query: &str, least: f64, starts: bool)
     let docs: Vec<Vec<String>> = all.iter().map(|x| words(&x.1)).collect();
     let average = docs.iter().map(Vec::len).sum::<usize>() as f64 / docs.len().max(1) as f64;
     let same = |w: &String, q: &String| if starts { w.starts_with(q.as_str()) } else { w == q };
-    // A word that few pieces contain says more than one found everywhere.
+    // Rare words count for more.
     let rare: HashMap<&String, f64> = asked.iter().map(|q| {
         let n = docs.iter().filter(|d| d.iter().any(|w| same(w, q))).count() as f64;
         (q, (1.0 + (docs.len() as f64 - n + 0.5) / (n + 0.5)).ln())
@@ -121,8 +116,7 @@ fn rank<'a>(all: Vec<(&'a Chat, String)>, query: &str, least: f64, starts: bool)
         let (mut score, mut found) = (0.0, 0.0);
         for q in &asked {
             let n = d.iter().filter(|w| same(w, q)).count() as f64;
-            // More mentions count for more, but each extra one adds less. Long pieces have to mention a
-            // word more often.
+            // More mentions help, but less each time. Long pieces need more of them.
             if n > 0.0 {
                 found += rare[q];
                 score += rare[q] * n * 2.5 / (n + 1.5 * (0.25 + 0.75 * d.len() as f64 / average));
@@ -134,8 +128,7 @@ fn rank<'a>(all: Vec<(&'a Chat, String)>, query: &str, least: f64, starts: bool)
     out
 }
 
-/// Pieces for a question: from the first `compacted` messages of the open chat,
-/// and from other chats if the user wants that.
+/// Pieces for a question, from the compacted part of this chat and from other chats if wanted.
 pub fn recall(home: &Path, query: &str, id: &str, compacted: usize, others: bool) -> Res<Value> {
     let chats = chats::all(home)?;
     let mut from = vec![];
@@ -147,7 +140,7 @@ pub fn recall(home: &Path, query: &str, id: &str, compacted: usize, others: bool
     Ok(json!(hits.iter().take(3).map(|h| json!({ "text": h.text.trim(), "title": h.chat.title, "own": h.chat.id == id })).collect::<Vec<_>>()))
 }
 
-/// Chats that contain what was typed, each with the best place.
+/// Chats that contain the typed words, with the best place.
 pub fn find(home: &Path, query: &str) -> Res<Value> {
     let chats = chats::all(home)?;
     let from = chats.iter().map(|c| &**c).flat_map(|c| pieces(&c.messages).into_iter().chain([c.title.clone()]).map(move |x| (c, x))).collect();

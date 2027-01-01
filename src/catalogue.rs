@@ -1,13 +1,11 @@
-//! Builds the model catalogue from Hugging Face. Sizes always come from the
-//! real files, never from the model's name or parameter count.
+//! Builds the list of models from Hugging Face.
 //!
-//! `myai build` runs this. It asks Hugging Face for the most downloaded models, reads the beginning of
-//! one file of each, and writes what it learns to catalogue.json. All other commands only read that
-//! file.
+//! `myai build` reads the most downloaded models and the start of one file of each. The result is
+//! catalogue.json.
+//! Sizes come from the real files, not from names.
 //!
-//! People repack each other's models all the time, often under a slightly different name. Much of the
-//! code below sorts that out, because a test score may only be passed on if the weights really are the
-//! same.
+//! Many models are copies with new names. Much of this file finds the original, because a copy may only use its
+//! scores if the weights are the same.
 
 use crate::gguf::{self, Header};
 use crate::http::{HUB, Http, Res, file_url};
@@ -15,11 +13,12 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{LazyLock, Mutex};
 
 
-/// The whole of catalogue.json. `engine` is the llama.cpp release it was checked against.
+/// All of catalogue.json. `engine` is the llama.cpp release it was checked with.
 #[derive(Default, Serialize, Deserialize)]
 pub struct Catalogue {
     pub built_unix: u64,
@@ -27,8 +26,7 @@ pub struct Catalogue {
     pub models: Vec<Model>,
 }
 
-/// One model as published in one place. A copy by someone else is another `Model`, linked by
-/// `original`.
+/// One model from one publisher. A copy has its own entry, linked by `original`.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Model {
     pub id: String,
@@ -39,31 +37,31 @@ pub struct Model {
     pub vision: bool,
     pub abliterated: bool,
     pub uncensored: bool,
-    /// The model this one was packed or edited from.
+    /// The model this one was made from.
     pub original: Option<String>,
-    /// Same weights as `original`, only compressed. Only then do scores carry over.
+    /// Same weights as `original`, only compressed. Then the scores count here too.
     pub repack: bool,
     pub params: u64,
     pub header: Header,
-    /// Extra file a vision model loads to read images, in bytes.
+    /// Size of the image-reading file, in bytes.
     pub vision_bytes: u64,
     pub files: Vec<File>,
-    /// Can the current engine load this design?
+    /// Can the engine load it?
     pub runs: bool,
     pub scores: BTreeMap<String, f64>,
-    /// What it is good for; the first is what it does best. See `TASKS`.
+    /// What it is good at, best first. See `TASKS`.
     #[serde(default)]
     pub tasks: Vec<String>,
-    /// Published tests of one skill. Shown, but not used to rank models.
+    /// Tests of one skill. Shown, not ranked.
     #[serde(default)]
     pub skills: BTreeMap<String, f64>,
-    /// Day it came out, as "2026-03-02"; for a copy, when its original did.
+    /// The day it came out, or its original did.
     #[serde(default)]
     pub released: Option<String>,
     /// Day this repo last changed.
     #[serde(default)]
     pub updated: Option<String>,
-    /// What the weights were trained, edited or merged from.
+    /// What it was trained, edited or merged from.
     #[serde(default)]
     pub based_on: Vec<String>,
 }
@@ -72,8 +70,7 @@ pub struct Model {
 pub const TASKS: [&str; 10] =
     ["General", "Coding", "Reasoning", "Maths", "Writing", "Agents", "Medical", "Images", "Video", "Audio"];
 
-/// One version of a model. The same model comes in several, compressed to fewer or more bits per
-/// number: "Q4_K_M" has about 4. Fewer bits make it smaller and faster but a little less accurate.
+/// One version of a model. "Q4" has about 4 bits per number: smaller and faster, a little less accurate.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct File {
     pub quant: String,
@@ -82,7 +79,7 @@ pub struct File {
     pub parts: Vec<Part>,
 }
 
-/// Large versions are split into several files. The checksum proves that a download arrived intact.
+/// One file of a version. The checksum proves the download is intact.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Part {
     pub path: String,
@@ -90,36 +87,36 @@ pub struct Part {
     pub sha256: String,
 }
 
-/// The labels its publisher gave a model.
+/// The publisher's labels.
 fn tags(v: &Value) -> Vec<String> {
     let list = v["tags"].as_array().into_iter().flatten();
     list.filter_map(|t| Some(t.as_str()?.to_string())).collect()
 }
 
-/// Whether a word is in the model's name or tags.
+/// Is the word in the model's name or labels?
 fn mentions(id: &str, tags: &[String], word: &str) -> bool {
-    // Skip base_model tags: they describe the parent, not this model.
+    // Skip base_model labels: they describe the parent.
     let own = tags.iter().filter(|t| !t.starts_with("base_model:"));
     own.chain([&id.to_string()]).any(|t| t.to_lowercase().contains(word))
 }
 
-/// Safety refusals removed by editing the weights. Heretic is a tool that does this.
+/// Safety refusals were removed from the weights. Heretic is a tool for that.
 fn is_abliterated(id: &str, tags: &[String]) -> bool {
     ["abliterat", "obliterat", "heretic"].iter().any(|w| mentions(id, tags, w))
 }
 
-/// The maker says it refuses less, by whatever method.
+/// The maker says it refuses less.
 fn is_uncensored(id: &str, tags: &[String]) -> bool {
     ["uncensored", "decensored"].iter().any(|w| mentions(id, tags, w))
 }
 
-/// What a model is good for, from its name, tags, chat template and tests.
-/// `eyes` means it comes with the extra file for images, video or sound.
+/// What a model is good at, from its name, labels, template and tests. `eyes`: it can read images, video or
+/// sound.
 fn tasks(id: &str, tags: &[String], template: &str, eyes: bool, skills: &BTreeMap<String, f64>) -> Vec<String> {
     let name = id.rsplit('/').next().unwrap().to_lowercase();
     let name: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).collect();
     let named = |words: &[&str]| name.iter().any(|w| words.contains(w));
-    // Whole tags only: "codeqwen" says nothing about coding.
+    // Whole labels only: "codeqwen" says nothing about coding.
     let tagged = |words: &[&str]| tags.iter().any(|t| words.contains(&t.to_lowercase().replace(' ', "-").as_str()));
     let tested = |skill: &str| skills.get(skill).is_some_and(|s| *s >= 40.0);
     let template = template.to_lowercase();
@@ -133,19 +130,19 @@ fn tasks(id: &str, tags: &[String], template: &str, eyes: bool, skills: &BTreeMa
             tagged(&["roleplay", "roleplaying", "creative-writing", "storytelling", "story", "fiction"])),
         ("Images", eyes && named(&["vl", "vision", "ocr"]), false),
     ];
-    // The name settles it. A tag does only if it is the one speciality claimed.
+    // The name decides. A label counts only if it is the single speciality.
     let by_tag: Vec<_> = special.iter().filter(|s| s.2).collect();
     let first = special.iter().find(|s| s.1).or(by_tag.first().copied().filter(|_| by_tag.len() == 1));
     let best = first.map_or("General", |s| s.0);
 
-    // Other things it can do, or did reasonably well in a test (40 points or more).
+    // Other skills, or a test score of 40 or more.
     let also = |task: &str| match task {
         "Coding" | "Maths" if tested(task) => true,
         "Reasoning" => named(&["thinking", "reasoning", "reasoner", "r1"]) || tagged(&["reasoning", "thinking"]) || template.contains("<think"),
         "Agents" => tagged(&["agent", "agents", "agentic", "function-calling", "tool-use", "tool-calling"]),
         "Images" => eyes,
         "Video" => eyes && template.contains("video"),
-        // Templates are shared within a family, so only the page counts here.
+        // Families share templates, so only the page counts.
         "Audio" => eyes && tagged(&["audio", "any-to-any", "audio-text-to-text", "speech"]),
         _ => special.iter().any(|s| s.0 == task && (s.1 || s.2)),
     };
@@ -153,14 +150,13 @@ fn tasks(id: &str, tags: &[String], template: &str, eyes: bool, skills: &BTreeMa
     std::iter::once(&best).chain(rest).map(|t| t.to_string()).collect()
 }
 
-/// The model named as the source in the labels, for one kind of relation.
+/// The source model named in the labels.
 fn parent(tags: &[String], relation: &str) -> Option<String> {
     let id = tags.iter().find_map(|t| t.strip_prefix(&format!("base_model:{relation}")))?;
     (id.matches('/').count() == 1 && !id.contains(':')).then(|| id.to_string())
 }
 
-/// Follows the chain of packed copies (and safety-removed edits) back to the
-/// model they came from. The flag is true if only compression happened.
+/// Follows copies back to the original. True if they were only compressed.
 fn original(id: &str, own: &[String], fetch: &dyn Fn(&str) -> Vec<String>) -> (Option<String>, bool) {
     let (mut id, mut tags) = (id.to_string(), own.to_vec());
     let (mut found, mut repack) = (None, true);
@@ -198,9 +194,7 @@ static QUANT: LazyLock<Regex> = LazyLock::new(|| {
 /// Finds "-00001-of-00003" in the name of a file that is one of several.
 static SHARD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"-(\d{5})-of-(\d{5})$").unwrap());
 
-/// Sorts a repo's files into runnable versions of its main model, dropping
-/// vision parts, draft models and other models that share the repo.
-/// Returns the versions and the size of the vision part, if any.
+/// Groups files into versions of the main model and drops the rest. Also returns the size of the image part.
 pub fn group(tree: &[Part], params: u64) -> (Vec<File>, u64) {
     let mut vision: Vec<u64> = vec![];
     let mut groups: BTreeMap<(String, String), (u64, Vec<Part>)> = BTreeMap::new();
@@ -235,7 +229,7 @@ pub fn group(tree: &[Part], params: u64) -> (Vec<File>, u64) {
         let g = groups.entry((stem, quant)).or_insert((shards, vec![]));
         g.1.push(part.clone());
     }
-    // The main model is the name with the most versions, then the most bytes.
+    // The main model has the most versions, then the most bytes.
     let mut votes: BTreeMap<String, (usize, u64)> = BTreeMap::new();
     for ((stem, _), (_, parts)) in &groups {
         let v = votes.entry(stem.clone()).or_default();
@@ -263,8 +257,93 @@ pub fn group(tree: &[Part], params: u64) -> (Vec<File>, u64) {
     (files, vision.into_iter().min().unwrap_or(0))
 }
 
-/// The Hub sometimes counts a side file instead of the model. Trust its number
-/// only if it agrees with the size of the files themselves.
+/// A file name without "-00001-of-00003".
+pub fn whole(name: &str) -> String {
+    SHARD.replace(name, "").into_owned()
+}
+
+/// Reads a model file the user downloaded. Errors say what to do.
+pub fn own(path: &Path) -> Res<Model> {
+    use std::io::Read;
+    if !path.is_absolute() {
+        let example = if cfg!(windows) { "D:\\Downloads\\model.gguf" } else { "/home/me/model.gguf" };
+        return Err(format!("give the full location of the file, such as {example}").into());
+    }
+    if path.is_dir() {
+        return Err("this is a folder. Choose the model file in it, which usually ends in .gguf".into());
+    }
+    let mut file = std::fs::File::open(path).map_err(|e| format!("this file cannot be opened: {e}"))?;
+    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let (mut bytes, mut header) = (vec![], None);
+    for size in [128u64 << 10, 4 << 20, 48 << 20] {
+        file.by_ref().take(size - bytes.len() as u64).read_to_end(&mut bytes)?;
+        if !bytes.starts_with(b"GGUF") {
+            return Err("this is not a GGUF file, the only kind MyAI can run. Many models also come as GGUF: search for the model's name and \"GGUF\" on huggingface.co".into());
+        }
+        if name.to_lowercase().contains("mmproj") {
+            return Err("this file only lets another model read images. Keep it in the same folder as that model, and choose the model's own file".into());
+        }
+        match gguf::parse(&bytes) {
+            Ok(h) => {
+                header = Some(h);
+                break;
+            }
+            Err(gguf::Error::NeedMore) => {}
+            Err(gguf::Error::Invalid(why)) => return Err(format!("this file does not hold a chat model ({why}). MyAI cannot use your own files for images, video or speech yet").into()),
+        }
+    }
+    let header = header.ok_or("this file is damaged, or its download did not finish")?;
+    if HELPERS.iter().any(|h| header.arch.contains(h)) {
+        return Err("this file only helps another model and cannot chat by itself".into());
+    }
+    let dir = path.parent().ok_or("this file has no folder")?;
+    let stem = name.strip_suffix(".gguf").unwrap_or(&name);
+    // The parts of a large model differ only in their number.
+    let names: Vec<String> = if SHARD.is_match(stem) {
+        let all = std::fs::read_dir(dir)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned());
+        all.filter(|n| n.strip_suffix(".gguf").is_some_and(|s| SHARD.is_match(s) && whole(s) == whole(stem))).collect()
+    } else {
+        vec![name.clone()]
+    };
+    let mut parts = vec![];
+    for n in &names {
+        parts.push(Part { path: if n.ends_with(".gguf") { n.clone() } else { format!("{n}.gguf") }, bytes: std::fs::metadata(dir.join(n))?.len(), sha256: String::new() });
+    }
+    let (mut files, _) = group(&parts, 0);
+    if files.is_empty() {
+        if let Some(c) = SHARD.captures(stem) {
+            return Err(format!("this model comes in {} files and {} are here. Put all of them in one folder", c[2].trim_start_matches('0'), names.len()).into());
+        }
+        // No version in the name: assume four bits.
+        files = vec![File { quant: "?".into(), bits: 4, bytes: parts[0].bytes, parts }];
+    }
+    for n in &names {
+        let (mut start, part) = (vec![], dir.join(n));
+        std::fs::File::open(&part)?.take(48 << 20).read_to_end(&mut start)?;
+        // If the list is over 48 MB, let the engine judge.
+        let long = std::fs::metadata(&part)?.len();
+        match gguf::least_size(&start) {
+            Ok(least) if least <= long => {}
+            Err(gguf::Error::NeedMore) if long > 48 << 20 => {}
+            _ => return Err(format!("{n} is damaged, or its download did not finish. Download it again").into()),
+        }
+    }
+    let mut f = files.remove(0);
+    for p in &mut f.parts {
+        let real = if names.contains(&p.path) { p.path.as_str() } else { &name };
+        p.path = dir.join(real).to_string_lossy().into_owned();
+    }
+    let params = (f.bytes as f64 * 8.0 / (f.bits as f64 + 0.6)) as u64;
+    let id = crate::run::own_id(path);
+    Ok(Model {
+        tasks: tasks(&id, &[], "", false, &BTreeMap::new()), abliterated: is_abliterated(&id, &[]), uncensored: is_uncensored(&id, &[]),
+        id, revision: String::new(), downloads: 0, licence: String::new(), gated: false, vision: false, original: None, repack: false,
+        params, header, vision_bytes: 0, files: vec![f], runs: true, scores: BTreeMap::new(), skills: BTreeMap::new(),
+        released: None, updated: None, based_on: vec![],
+    })
+}
+
+/// Checks the parameter count against the file sizes, as the Hub may count the wrong file.
 fn checked_params(claimed: u64, files: &[File]) -> u64 {
     let mut implied: Vec<u64> = files
         .iter()
@@ -275,18 +354,16 @@ fn checked_params(claimed: u64, files: &[File]) -> u64 {
         })
         .collect();
     implied.sort();
-    // The middle value shrugs off a mislabelled version.
+    // The middle value ignores a wrong label.
     let Some(&implied) = implied.get(implied.len() / 2) else { return claimed };
     if similar(claimed, implied) { claimed } else { implied }
 }
 
-/// Words that only describe the packaging. The named methods (APEX, Ridge, Gyro,
-/// GSQ, RCO) are compression methods according to their publishers.
+/// Words about packaging only. APEX, Ridge, Gyro, GSQ and RCO are ways to compress.
 const PACKAGING: &str =
     r"^(gguf|imatrix|i1|mtp|ud|apex|ridge|gyro|gsq|rco|nvfp4|(bf|fp|f)(16|32)|i?q[1-8]|k|xxs|xs|s|m|l|xl|nl)$";
 
-/// A plain copy is named after its original, plus packaging words or the original
-/// publisher's name. Any other word suggests changed weights.
+/// A plain copy has the original name plus packaging words. Other words suggest changed weights.
 fn same_name(copy: &str, original: &str) -> bool {
     let words = |s: &str| -> Vec<String> {
         let s = s.to_lowercase();
@@ -298,7 +375,7 @@ fn same_name(copy: &str, original: &str) -> bool {
     let mut name = words(name);
     name.retain(|w| w != "bf16" && w != "fp16");
     let (copy, name) = (words(copy.rsplit('/').next().unwrap()), name.concat());
-    // Find the original's name inside the copy's, then judge what is left over.
+    // Find the original name, then judge the rest.
     (0..copy.len()).any(|i| {
         (i + 1..=copy.len()).any(|j| {
             copy[i..j].concat() == name
@@ -313,8 +390,7 @@ fn similar(a: u64, b: u64) -> bool {
     (0.6..1.7).contains(&(a as f64 / b as f64))
 }
 
-/// Exact share of a model held in expert blocks, for designs whose settings
-/// don't add up. Reads the full header of every part of the smallest version.
+/// The exact share of experts, read from the full headers of the smallest version.
 fn expert_share(http: &Http, id: &str, sha: &str, files: &[File]) -> Option<f64> {
     let (mut experts, mut all) = (0, 0);
     for part in &files.last()?.parts {
@@ -334,7 +410,7 @@ fn expert_share(http: &Http, id: &str, sha: &str, files: &[File]) -> Option<f64>
 }
 
 
-/// Everything about one model that only changes when its repo changes.
+/// What only changes when the repo changes.
 fn read_repo(http: &Http, id: &str, sha: &str, params: u64) -> Res<(Header, Vec<File>, u64)> {
     let parts = repo_files(http, id, sha)?;
     let (files, vision) = group(&parts, params);
@@ -342,7 +418,7 @@ fn read_repo(http: &Http, id: &str, sha: &str, params: u64) -> Res<(Header, Vec<
     Ok((header, files, vision))
 }
 
-/// Every large file in a repo, with its size and checksum.
+/// Every large file with size and checksum.
 pub fn repo_files(http: &Http, id: &str, sha: &str) -> Res<Vec<Part>> {
     let tree = http.json(&format!("{HUB}/api/models/{id}/tree/{sha}?recursive=true"))?;
     Ok(tree
@@ -359,8 +435,7 @@ pub fn repo_files(http: &Http, id: &str, sha: &str) -> Res<Vec<Part>> {
         .collect())
 }
 
-/// Fetches the beginning of the smallest version: 128 KB first, more only if the settings turn out
-/// longer.
+/// Reads the start of the smallest version: 128 KB, or more if needed.
 fn read_header(http: &Http, id: &str, sha: &str, files: &[File]) -> Res<Header> {
     let path = &files.last().ok_or("no usable GGUF file")?.parts[0].path;
     for size in [128 << 10, 4 << 20, 48 << 20] {
@@ -374,7 +449,7 @@ fn read_header(http: &Http, id: &str, sha: &str, files: &[File]) -> Res<Header> 
     Err("header too long".into())
 }
 
-/// Tests of one skill listed on a model's own page.
+/// Skill tests on a model's page.
 fn page_skills(page: &Value) -> BTreeMap<String, f64> {
     let mut out = BTreeMap::new();
     for e in page["evalResults"].as_array().into_iter().flatten() {
@@ -391,7 +466,7 @@ fn page_skills(page: &Value) -> BTreeMap<String, f64> {
     out
 }
 
-/// The models a page names as its base: "base_model:finetune:Qwen/Qwen3.5-4B-Base".
+/// The base models a page names.
 fn parents(tags: &[String]) -> Vec<String> {
     let how = ["finetune", "merge", "adapter", "quantized"];
     let mut out: Vec<String> = tags.iter().filter_map(|t| {
@@ -408,7 +483,7 @@ fn day(v: &Value) -> Option<String> {
     v.as_str()?.get(..10).map(String::from)
 }
 
-/// Scores listed on a model's own page: general knowledge and reasoning.
+/// General scores on a model's page.
 fn page_scores(page: &Value) -> BTreeMap<String, f64> {
     let mut out = BTreeMap::new();
     for e in page["evalResults"].as_array().into_iter().flatten() {
@@ -419,14 +494,14 @@ fn page_scores(page: &Value) -> BTreeMap<String, f64> {
             _ => continue,
         };
         if let Some(v) = e["data"]["value"].as_f64() {
-            // Several results for one test: keep the lowest claim.
+            // Several results for one test: keep the lowest.
             out.entry(name.to_string()).and_modify(|x: &mut f64| *x = x.min(v)).or_insert(v);
         }
     }
     out
 }
 
-/// Runs `f` over `items` on 12 threads (the work is all network waiting).
+/// Runs `f` on 12 threads. Most of the time is waiting for the network.
 fn parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let next = AtomicUsize::new(0);
     let out = Mutex::new(vec![]);
@@ -447,7 +522,10 @@ fn parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R>
     out.into_inner().unwrap()
 }
 
-/// Model designs the newest llama.cpp release can load.
+/// Designs that only help other models.
+const HELPERS: [&str; 9] = ["bert", "encoder", "embed", "clip", "tts", "wavtokenizer", "dflash", "draft", "eagle"];
+
+/// Designs the newest llama.cpp can load.
 fn engine(http: &Http) -> Res<(String, HashSet<String>)> {
     let rel = http.json("https://api.github.com/repos/ggml-org/llama.cpp/releases/latest")?;
     let tag = rel["tag_name"].as_str().ok_or("no llama.cpp release")?.to_string();
@@ -455,24 +533,37 @@ fn engine(http: &Http) -> Res<(String, HashSet<String>)> {
     let src = String::from_utf8(http.get(&url, None)?.0)?;
     let names = Regex::new(r#"\{\s*LLM_ARCH_\w+,\s*"([^"]+)"\s*\}"#)?;
     let mut archs: HashSet<String> = names.captures_iter(&src).map(|c| c[1].to_string()).collect();
-    // llama.cpp also loads these, but they don't chat.
-    let helpers = ["bert", "encoder", "embed", "clip", "tts", "wavtokenizer", "dflash", "draft", "eagle"];
-    archs.retain(|a| !helpers.iter().any(|h| a.contains(h)));
+    // llama.cpp loads these, but they do not chat.
+    archs.retain(|a| !HELPERS.iter().any(|h| a.contains(h)));
     if archs.len() < 50 {
         return Err("could not read llama.cpp's model list".into());
     }
     Ok((format!("llama.cpp {tag}"), archs))
 }
 
-/// Collects everything. Models that have not changed since the last catalogue are taken over from it,
-/// so later runs are much shorter.
-pub fn build(limit: usize, abliterated: usize, old: Catalogue) -> Res<Catalogue> {
+/// Good models outside the most downloaded, found in Ollama's library. Its decision models are left out: they
+/// only score answers.
+const CHOSEN: [&str; 9] = [
+    "unsloth/gemma-3n-E2B-it-GGUF", "unsloth/gemma-3n-E4B-it-GGUF", "unsloth/medgemma-1.5-4b-it-GGUF",
+    "openbmb/MiniCPM-V-4_5-gguf", "openbmb/MiniCPM-V-4.6-gguf",
+    "bartowski/molmoweb2_2B-GGUF", "bartowski/allenai_molmoweb2_4B-GGUF", "bartowski/allenai_molmoweb2_9B-GGUF", "bartowski/allenai_molmoweb2_27B-GGUF",
+];
+
+/// Collects all models. Unchanged ones come from the old list. `add` only reads the chosen ones above.
+pub fn build(limit: usize, abliterated: usize, add: bool, old: Catalogue) -> Res<Catalogue> {
     let http = Http::new();
     let (engine, archs) = engine(&http)?;
     eprintln!("{engine}: {} designs", archs.len());
 
+    let (limit, abliterated) = if add { (0, 0) } else { (limit, abliterated) };
     let mut repos = http.list("filter=gguf", limit)?;
-    // Abliterated models are rarely among the most downloaded, so they are looked up separately.
+    for id in CHOSEN {
+        match http.model(id) {
+            Ok(r) => repos.push(r),
+            Err(e) => eprintln!("{id}: {e}"),
+        }
+    }
+    // Abliterated models are rarely popular, so search for them.
     let mut extra = http.list("filter=gguf,abliterated", abliterated)?;
     extra.extend(http.list("filter=gguf&search=abliterated", abliterated)?);
     extra.sort_by_key(|r| std::cmp::Reverse(r["downloads"].as_u64()));
@@ -481,7 +572,7 @@ pub fn build(limit: usize, abliterated: usize, old: Catalogue) -> Res<Catalogue>
     extra.truncate(abliterated);
     repos.extend(extra);
     seen.clear();
-    // Untagged models stay in; their file header decides.
+    // Keep models without labels; their file decides.
     let text = ["text-generation", "image-text-to-text", "any-to-any", "audio-text-to-text"];
     repos.retain(|r| {
         r["pipeline_tag"].as_str().is_none_or(|t| text.contains(&t))
@@ -489,9 +580,9 @@ pub fn build(limit: usize, abliterated: usize, old: Catalogue) -> Res<Catalogue>
     });
     eprintln!("{} text models to read", repos.len());
 
+    let (old_engine, old_day) = (old.engine, old.built_unix);
     let old: HashMap<_, _> = old.models.into_iter().map(|m| (m.id.clone(), m)).collect();
-    /// What is needed from the page of an original model: labels, scores, size, skill tests and date.
-    /// Many copies share an original, so each page is read once and remembered.
+    /// Facts from the page of an original. Each page is read once.
     type Page = (Vec<String>, BTreeMap<String, f64>, u64, BTreeMap<String, f64>, Option<String>);
     let pages: Mutex<HashMap<String, Page>> = Mutex::new(HashMap::new());
     let page = |id: &str| -> Page {
@@ -505,8 +596,8 @@ pub fn build(limit: usize, abliterated: usize, old: Catalogue) -> Res<Catalogue>
         pages.lock().unwrap().insert(id.into(), t.clone());
         t
     };
-    // For each model, twelve at a time: read it, find its original, check that a "copy" really is one,
-    // then fill in the record. Whatever cannot chat is left out, with the reason counted.
+    // For each model: read it, find its original, check copies, fill in the entry. Counts why others are left
+    // out.
     let results = parallel(&repos, |r| -> Result<Model, String> {
         let id = r["id"].as_str().unwrap_or("").to_string();
         let sha = r["sha"].as_str().unwrap_or("main").to_string();
@@ -526,7 +617,7 @@ pub fn build(limit: usize, abliterated: usize, old: Catalogue) -> Res<Catalogue>
         if params < 50_000_000 || (1..2048).contains(&header.context) {
             return Err("too small to chat with".into());
         }
-        // A copy holds as many numbers as its original. If not, the label is wrong.
+        // A copy has as many numbers as its original, or the label is wrong.
         let source = original.as_ref().filter(|_| repack).map(|o| page(o));
         let renamed = original.as_ref().is_some_and(|o| !same_name(&id, o));
         if renamed || source.as_ref().is_some_and(|s| s.2 > 0 && !similar(params, s.2)) {
@@ -538,10 +629,10 @@ pub fn build(limit: usize, abliterated: usize, old: Catalogue) -> Res<Catalogue>
         }
         let source = source.filter(|_| repack);
         let skills = source.as_ref().map(|s| s.3.clone()).unwrap_or_default();
-        // A plain copy does what its original does.
+        // A plain copy can do what its original can.
         let known: Vec<String> = tags.iter().chain(source.iter().flat_map(|s| &s.0)).cloned().collect();
         let template = r["gguf"]["chat_template"].as_str().unwrap_or("");
-        // A copy has the history of its original.
+        // A copy has the dates of its original.
         let (released, based_on) = match (&source, &original) {
             (Some(s), Some(o)) => (s.4.clone(), parents(&s.0).into_iter().filter(|p| p != o).collect()),
             (_, Some(o)) => (day(&r["createdAt"]), vec![o.clone()]),
@@ -581,8 +672,15 @@ pub fn build(limit: usize, abliterated: usize, old: Catalogue) -> Res<Catalogue>
             Err(why) => *skipped.entry(why).or_default() += 1,
         }
     }
-    models.sort_by_key(|m| std::cmp::Reverse(m.downloads));
+    if add {
+        let new: HashSet<String> = models.iter().map(|m| m.id.clone()).collect();
+        models.extend(old.into_values().filter(|m| !new.contains(&m.id)));
+    }
+    models.sort_by(|a, b| b.downloads.cmp(&a.downloads).then(a.id.cmp(&b.id)));
     eprintln!("{} models kept; skipped: {skipped:?}", models.len());
+    if add {
+        return Ok(Catalogue { built_unix: old_day, engine: old_engine, models });
+    }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
     Ok(Catalogue { built_unix: now.as_secs(), engine, models })
 }
@@ -590,6 +688,94 @@ pub fn build(limit: usize, abliterated: usize, old: Catalogue) -> Res<Catalogue>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The beginning of a model file with these whole-number settings.
+    fn gguf(arch: &str, settings: &[(&str, u32)]) -> Vec<u8> {
+        let word = |out: &mut Vec<u8>, v: &str| {
+            out.extend((v.len() as u64).to_le_bytes());
+            out.extend(v.as_bytes());
+        };
+        let mut b = b"GGUF".to_vec();
+        b.extend(3u32.to_le_bytes());
+        b.extend(0u64.to_le_bytes());
+        b.extend((settings.len() as u64 + 1).to_le_bytes());
+        word(&mut b, "general.architecture");
+        b.extend(8u32.to_le_bytes());
+        word(&mut b, arch);
+        for (k, v) in settings {
+            word(&mut b, &format!("{arch}.{k}"));
+            b.extend(4u32.to_le_bytes());
+            b.extend(v.to_le_bytes());
+        }
+        b
+    }
+
+    #[test]
+    fn a_file_the_user_downloaded_can_be_added() {
+        let home = std::env::temp_dir().join(format!("myai-own-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let put = |name: &str, bytes: &[u8]| {
+            let p = home.join(name);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, bytes).unwrap();
+            p
+        };
+        let why = |p: &Path| own(p).err().unwrap().to_string();
+        let good = gguf("llama", &[("block_count", 4), ("embedding_length", 64), ("attention.head_count", 4), ("context_length", 2048)]);
+
+        // The name says how far it is compressed and what it is for.
+        let path = put("one/My-Coder-Q4_K_M.gguf", &good);
+        let m = own(&path).unwrap();
+        assert_eq!((m.id.as_str(), m.files[0].quant.as_str(), m.files[0].bits, m.tasks[0].as_str()), ("your file/My-Coder-Q4_K_M", "Q4_K_M", 4, "Coding"));
+        assert_eq!(Path::new(&m.files[0].parts[0].path), path);
+        assert!(crate::run::downloaded(&home, &m.id, &m.files[0]));
+        // Names without that, and without an ending as Ollama keeps them, work too.
+        assert_eq!(own(&put("two/sha256-3e4cb1", &good)).unwrap().files[0].quant, "?");
+
+        // One block of numbers that should begin 5000 bytes after the list.
+        let mut cut = good.clone();
+        cut[8] = 1;
+        for x in [&1u64.to_le_bytes()[..], b"w", &1u32.to_le_bytes(), &9u64.to_le_bytes(), &0u32.to_le_bytes(), &5000u64.to_le_bytes()] {
+            cut.extend(x);
+        }
+        assert!(why(&put("bad/cut.gguf", &cut)).contains("did not finish"));
+        cut.extend([0; 5100]);
+        assert!(own(&put("bad/full.gguf", &cut)).is_ok());
+        assert!(why(&put("bad/t5.gguf", &gguf("t5encoder", &[("block_count", 4), ("embedding_length", 64), ("attention.head_count", 4)]))).contains("helps another"));
+
+        // Files that cannot be used, each with its own reason.
+        assert!(why(&put("bad/photo.gguf", b"PNG something")).contains("not a GGUF"));
+        assert!(why(&put("bad/half.gguf", &good[..good.len() - 9])).contains("did not finish"));
+        assert!(why(&put("bad/empty.gguf", b"")).contains("not a GGUF"));
+        assert!(why(&put("bad/mmproj-x.gguf", &good)).contains("read images"));
+        assert!(why(&put("bad/flux.gguf", &gguf("flux", &[]))).contains("chat model"));
+        assert!(why(&home.join("bad")).contains("folder"));
+        assert!(why(&home.join("none.gguf")).contains("cannot be opened"));
+        assert!(why(Path::new("model.gguf")).contains("full location"));
+
+        // A model in several files needs all of them, and any of them can be chosen.
+        put("three/Big-Q8_0-00001-of-00002.gguf", &good);
+        assert!(why(&home.join("three/Big-Q8_0-00001-of-00002.gguf")).contains("2 files and 1"));
+        let m = own(&put("three/Big-Q8_0-00002-of-00002.gguf", &good)).unwrap();
+        assert_eq!((m.id.as_str(), m.files[0].parts.len()), ("your file/Big-Q8_0", 2));
+        assert!(m.files[0].parts[0].path.contains("00001-of"));
+
+        // Its file for images is found only where no other model could be meant.
+        crate::settings::set(&home, "own", serde_json::json!([path])).unwrap();
+        let id = "your file/My-Coder-Q4_K_M";
+        assert!(crate::run::picture_file(&home, id).is_none());
+        put("one/mmproj-F16.gguf", b"GGUF");
+        assert!(crate::run::picture_file(&home, id).is_some());
+        put("one/other.gguf", &good);
+        assert!(crate::run::picture_file(&home, id).is_none());
+
+        // MyAI never deletes it, and never reports its name.
+        let m = own(&path).unwrap();
+        crate::run::delete(&home, &m, &m.files[0]).unwrap();
+        assert!(path.is_file() && crate::run::frees(&home, &m, &m.files[0]) == 0);
+        assert_eq!(crate::usage::started(id, "Q4_K_M", false, "ready", None, None)["model"], "own file");
+        std::fs::remove_dir_all(&home).unwrap();
+    }
 
     #[test]
     fn base_models_come_from_tags() {

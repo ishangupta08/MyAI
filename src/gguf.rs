@@ -1,55 +1,52 @@
-//! Reads the model facts we need from the first bytes of a GGUF file.
+//! Reads a model's facts from the start of its GGUF file.
 //!
-//! GGUF is the file format of the models. A file starts with a list of settings (how many layers, how
-//! long a conversation may be) and the bulk after it is the model's numbers. Only the beginning is
-//! needed here, so a 20 GB model can be judged after downloading a few hundred kilobytes.
+//! The file begins with a list of settings, so a few hundred KB are enough to judge a 20 GB model.
 //!
-//! The hardest part is working out how much the model stores per token of conversation. Many designs
-//! save memory there, each in its own way, and `parse` goes through them layer by layer.
+//! The hard part is the memory each token of chat takes. Designs differ, so `parse` goes layer by layer.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// The settings the formula uses. "Experts" are explained at the top of fit.rs.
+/// The settings the formula needs.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Header {
     pub arch: String,
     pub layers: u64,
-    /// Layers run per token; more than `layers` if the model loops through some.
+    /// Layers run per token. More than `layers` if some run twice.
     #[serde(default)]
     pub runs: u64,
     pub embedding: u64,
     pub context: u64,
-    /// Key + value numbers stored per token of context, summed over all layers.
+    /// Numbers stored per token of chat, over all layers.
     pub kv_per_token: u64,
-    /// The same for layers that only remember the last `window` tokens.
+    /// The same, for layers that only remember the last `window` tokens.
     #[serde(default)]
     pub window_kv_per_token: u64,
     #[serde(default)]
     pub window: u64,
-    /// Which version of this reader produced the record; see `READER`.
+    /// The version of this reader. See `READER`.
     #[serde(default)]
     pub reader: u32,
     pub experts: u64,
     pub experts_used: u64,
-    /// Parameters that sit in expert blocks (0 for ordinary models).
+    /// Numbers inside experts. 0 for ordinary models.
     pub expert_params: u64,
 }
 
-/// Raise this when `parse` learns something new, so old records are re-read.
+/// Raise this when `parse` learns something new, so old entries are read again.
 pub const READER: u32 = 2;
 
 /// Why reading stopped.
 #[derive(Debug, PartialEq)]
 pub enum Error {
-    /// The file is fine so far, but more bytes are needed.
+    /// Fine so far, but more bytes are needed.
     NeedMore,
-    /// Not GGUF, corrupt, or not a text model.
+    /// Broken, or not a text model.
     Invalid(&'static str),
 }
 use Error::*;
 
-/// A setting's value. Text and whole numbers matter here; the rest is skipped.
+/// A setting's value. Only text and whole numbers matter.
 enum Value {
     Int(u64),
     Ints(Vec<u64>),
@@ -57,11 +54,11 @@ enum Value {
     Other,
 }
 
-/// Reads the bytes from front to back, always aware that the download may stop in the middle.
+/// Reads bytes from front to back.
 struct Reader<'a>(&'a [u8]);
 
 impl<'a> Reader<'a> {
-    /// The next `n` bytes, or `NeedMore` if they have not been downloaded.
+    /// The next `n` bytes, or `NeedMore`.
     fn take(&mut self, n: u64) -> Result<&'a [u8], Error> {
         if n > self.0.len() as u64 {
             return Err(NeedMore);
@@ -70,13 +67,13 @@ impl<'a> Reader<'a> {
         self.0 = tail;
         Ok(head)
     }
-    /// A whole number of `n` bytes, lowest byte first.
+    /// A whole number of `n` bytes, lowest first.
     fn uint(&mut self, n: u64) -> Result<u64, Error> {
         let mut b = [0u8; 8];
         b[..n as usize].copy_from_slice(self.take(n)?);
         Ok(u64::from_le_bytes(b))
     }
-    /// Text: first its length, then the letters. An absurd length means the file is damaged.
+    /// Text: its length, then the letters. A huge length means a broken file.
     fn string(&mut self) -> Result<String, Error> {
         let n = self.uint(8)?;
         if n > 1 << 26 {
@@ -84,8 +81,7 @@ impl<'a> Reader<'a> {
         }
         Ok(String::from_utf8_lossy(self.take(n)?).into_owned())
     }
-    /// One setting. The file gives a number for its kind: 8 is text, 9 a list, most others are numbers
-    /// of various sizes.
+    /// One setting. A number gives its type: 8 is text, 9 a list.
     fn value(&mut self, kind: u64) -> Result<Value, Error> {
         Ok(match kind {
             0 | 1 | 7 => Value::Int(self.uint(1)?),
@@ -122,8 +118,27 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Turns the beginning of a file into a `Header`. Answers `NeedMore` if the settings go on past the
-/// given bytes; the caller then fetches a larger piece.
+/// The smallest size the whole file can have. A cut-off download is smaller.
+pub fn least_size(bytes: &[u8]) -> Result<u64, Error> {
+    let mut r = Reader(bytes);
+    r.take(8)?; // "GGUF" and the version
+    let (blocks, pairs) = (r.uint(8)?, r.uint(8)?);
+    for _ in 0..pairs {
+        r.string()?;
+        let kind = r.uint(4)?;
+        r.value(kind)?;
+    }
+    let mut last = 0;
+    for _ in 0..blocks {
+        r.string()?;
+        let sides = r.uint(4)?;
+        r.take(sides.saturating_mul(8).saturating_add(4))?; // its sides and the kind of number
+        last = last.max(r.uint(8)?);
+    }
+    Ok(((bytes.len() - r.0.len()) as u64).saturating_add(last))
+}
+
+/// Turns the start of a file into a `Header`, or asks for more bytes.
 pub fn parse(bytes: &[u8]) -> Result<Header, Error> {
     let mut r = Reader(bytes);
     if r.take(4)? != b"GGUF" {
@@ -138,7 +153,7 @@ pub fn parse(bytes: &[u8]) -> Result<Header, Error> {
     let mut kv: HashMap<String, Value> = HashMap::new();
     for _ in 0..pairs {
         let key = r.string()?;
-        // Writers put model keys before the tokenizer, which is megabytes long.
+        // The model settings come before the long word list.
         if key.starts_with("tokenizer.")
             && ["block_count", "embedding_length", "attention.head_count"]
                 .iter()
@@ -155,11 +170,11 @@ pub fn parse(bytes: &[u8]) -> Result<Header, Error> {
             _ => {}
         }
     }
-    // Settings carry the design's name in front, such as "llama.block_count".
+    // Settings start with the design, such as "llama.block_count".
     let get = |k: &str| kv.get(&format!("{arch}.{k}"));
     let int = |k: &str| match get(k) {
         Some(Value::Int(i)) => Some(*i),
-        // Per-layer lists: the largest is the safe choice.
+        // For a list, the largest value is safest.
         Some(Value::Ints(v)) => v.iter().copied().max(),
         _ => None,
     };
@@ -169,8 +184,7 @@ pub fn parse(bytes: &[u8]) -> Result<Header, Error> {
     if get("pooling_type").is_some() || layers == 0 || layers > 10_000 {
         return Err(Invalid("not a text-generation model"));
     }
-    // Each layer looks at the conversation with several "heads", and each head stores a key and a value
-    // per token. Heads times their size gives the numbers to keep.
+    // Each layer has "heads". Each head stores a key and a value per token.
     let head_dim = embedding / heads.max(1);
     let per_head = int("attention.key_length").unwrap_or(head_dim)
         + int("attention.value_length").unwrap_or(head_dim);
@@ -178,40 +192,37 @@ pub fn parse(bytes: &[u8]) -> Result<Header, Error> {
         (Some(k), Some(v)) => k + v,
         _ => per_head,
     };
-    // A setting that may be one number or a list with one entry per layer.
+    // One number, or one per layer.
     let at = |k: &str, i: u64| match get(k) {
         Some(Value::Ints(v)) => v.get(i as usize).copied(),
         Some(Value::Int(x)) => Some(*x),
         _ => None,
     };
     let is_list = |k: &str| matches!(get(k), Some(Value::Ints(_)));
-    // Hybrid models keep a conversation cache only in every n-th layer. Extra
-    // prediction layers at the end always keep one.
+    // In mixed designs only every n-th layer stores the chat. Extra layers at the end always do.
     let interval = int("full_attention_interval")
         .filter(|n| *n > 0 && int("ssm.state_size").is_some())
         .or((arch == "qwen3next").then_some(4)); // older files leave it out
     let main_layers = layers.saturating_sub(int("nextn_predict_layers").unwrap_or(0));
     let window = int("attention.sliding_window").unwrap_or(0);
-    // These designs have no list in the file: every n-th layer remembers
-    // everything. Checked against the engine's own memory report.
+    // Not in the file: every n-th layer remembers everything. Checked with the engine.
     let every = match arch.as_str() {
         "gpt-oss" | "gemma2" => Some(2),
         "gemma3" => Some(6),
         _ => None,
     };
-    // The last layers may reuse the memory of earlier ones.
+    // The last layers may share memory with earlier ones.
     let own_cache = layers.saturating_sub(int("attention.shared_kv_layers").unwrap_or(0));
-    // Compressed attention (MLA) stores one entry per token instead of two.
+    // MLA stores one entry per token, not two.
     let per_head = match int("attention.key_length_mla") {
         Some(n) if n > 0 => int("attention.key_length").unwrap_or(per_head),
         _ => per_head,
     };
-    // A few models run some of their layers several times per token. Each round needs its own memory.
+    // Some models run layers several times. Each round needs memory.
     let loops = int("loop.count").unwrap_or(1).clamp(1, 100);
     let looped = int("loop.start").unwrap_or(0)..int("loop.end").unwrap_or(0).min(layers);
     let (mut kv_per_token, mut window_kv_per_token) = (0u64, 0u64);
-    // Adds up what each layer keeps: nothing, only the most recent tokens (its "window"), or
-    // everything.
+    // Add up each layer: nothing, the recent tokens, or all.
     for i in 0..own_cache {
         let no_cache = if is_list("attention.recurrent_layers") {
             at("attention.recurrent_layers", i) == Some(1)
@@ -223,7 +234,7 @@ pub fn parse(bytes: &[u8]) -> Result<Header, Error> {
         }
         let times = if looped.contains(&i) { loops } else { 1 };
         let kv_heads = at("attention.head_count_kv", i).unwrap_or(heads).saturating_mul(times);
-        // Without an explicit list, assume the layer remembers everything.
+        // Without a list, assume it remembers all.
         let pattern = "attention.sliding_window_pattern";
         let windowed = if is_list(pattern) {
             at(pattern, i) == Some(1)
@@ -237,7 +248,7 @@ pub fn parse(bytes: &[u8]) -> Result<Header, Error> {
         }
     }
     let experts = int("expert_count").unwrap_or(0);
-    // The size of the experts follows from the settings. The first few layers often have none.
+    // Work out the size of the experts. The first layers often have none.
     let expert_ff = int("expert_feed_forward_length").or_else(|| int("feed_forward_length"));
     let moe_layers = layers.saturating_sub(int("leading_dense_block_count").unwrap_or(0));
     let looped = looped.end.saturating_sub(looped.start);
@@ -252,7 +263,7 @@ pub fn parse(bytes: &[u8]) -> Result<Header, Error> {
         reader: READER,
         experts,
         experts_used: int("expert_used_count").unwrap_or(0),
-        // Three matrices (gate, up, down) per expert.
+        // Three blocks per expert: gate, up and down.
         expert_params: [experts, 3, embedding, expert_ff.unwrap_or(0)]
             .iter()
             .fold(moe_layers, |a, b| a.saturating_mul(*b)),
@@ -260,8 +271,7 @@ pub fn parse(bytes: &[u8]) -> Result<Header, Error> {
     })
 }
 
-/// Counts the numbers held in expert blocks and in the whole file. Needs the
-/// complete header, tokenizer included.
+/// Counts the numbers in experts and in the whole file. Needs the full header.
 pub fn expert_split(bytes: &[u8]) -> Result<(u64, u64), Error> {
     let mut r = Reader(bytes);
     if r.take(4)? != b"GGUF" {
