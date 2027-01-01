@@ -1,27 +1,28 @@
-# MyAI: run AI models on your own PC
+# MyAI: run AI models on your own computer
 
-**Chat with AI on your own computer: no account, no subscription, and your chats stay on your PC.**
+**Your own AI, on your own computer. Free, private, and it works offline.**
 
-Thousands of AI models are free to download, but it's hard to tell which ones your computer can handle. MyAI checks your graphics card and memory, recommends two models that will run well, and downloads the one you pick. Then you chat, as you would with ChatGPT, even offline.
+MyAI checks your computer, recommends AI models that run well on it, and downloads the one you pick. Then you chat, as you would with ChatGPT, with no account and no subscription. It can make images, short videos and spoken audio too.
 
-It can also make images, short videos and spoken audio, all on your own computer. MyAI is free and open source, for Windows 10 and 11, with a first test version for Macs.
+## Download
 
-### [⬇ Download MyAI for Windows](https://github.com/ishangupta08/MyAI/releases/latest/download/MyAI-Setup.exe)
+| Your computer | Download | Size |
+|---|---|---|
+| **Windows** 10 or 11, 64-bit | [**⬇ MyAI for Windows**](https://github.com/ishangupta08/MyAI/releases/latest/download/MyAI-Setup.exe) | 9.1 MB |
+| **Mac** with an M1 or newer, macOS 14 or newer | [**⬇ MyAI for Mac**](https://github.com/ishangupta08/MyAI/releases/latest/download/MyAI-Mac.dmg) (test version, [read this first](#on-a-mac)) | 6.4 MB |
 
-9.1 MB, for 64-bit Windows.
+Open the file and follow [Get started](#get-started). On Linux, [build it yourself](#build-it-yourself).
 
-### [⬇ Download MyAI for Mac (test version)](https://github.com/ishangupta08/MyAI/releases/latest/download/MyAI-Mac.dmg)
-
-6.8 MB, for Macs with an M1 or newer and macOS 14 or newer. [Read this first](#on-a-mac). On Linux, [build it yourself](#build-it-yourself).
-
-![MyAI, a local AI chat app for Windows, answering a question](docs/chat.png)
+![MyAI, a local AI chat app, answering a question](docs/chat.png)
 
 ## Get started
 
+On a Mac, [install it like this](#on-a-mac) and continue with step 4.
+
 1. **Download and open `MyAI-Setup.exe`.** It doesn't need an administrator.
 2. **Windows may warn you about an unknown publisher.** That's because the installer isn't signed; a certificate costs money. To carry on, choose **More info**, then **Run anyway**.
-3. **Start MyAI** from the Start menu and open **Models**.
-4. **Say what you want to do**, such as coding, writing or images. MyAI recommends two models: the most accurate one and a faster one.
+3. **Start MyAI** from the Start menu.
+4. **Open Models and say what you want to do**, such as coding, writing or images. MyAI recommends two models: the most accurate one and a faster one.
 5. **Press Select.** MyAI shows the size of the download and asks where to keep your models. Most are a few GB, so the first one takes a while.
 6. **Write your first message.**
 
