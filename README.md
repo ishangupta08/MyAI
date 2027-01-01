@@ -147,13 +147,21 @@ cargo run --release -- build
 cargo run --release -- app
 ```
 
-The fourth line makes the list of models from Hugging Face, which takes about 10 minutes the first time. The last one opens MyAI in your browser. MyAI is written to run on Linux and Apple Silicon Macs too, but hasn't been tested on them.
+The fourth line makes the list of models from Hugging Face, which takes about 10 minutes the first time. The last one opens MyAI in your browser. MyAI is written to run on Linux too, but hasn't been tested there.
 
 To make the Windows installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) as well and run:
 
 ```
 powershell -ExecutionPolicy Bypass -File package/build.ps1
 ```
+
+To make the Mac app, use a Mac with Apple Silicon (M1 or newer) and macOS 14 or newer:
+
+```
+bash package/build-mac.sh
+```
+
+This makes `dist/MyAI-Mac.dmg`. The app isn't signed by Apple, so a Mac may block the first start. Allow it under System Settings, Privacy & Security. Intel Macs aren't supported, because there are no ready engines for them.
 
 [How MyAI works](docs/how-it-works.md) explains how models are chosen, the terminal commands and the code.
 

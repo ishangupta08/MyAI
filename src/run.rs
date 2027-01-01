@@ -632,7 +632,7 @@ pub fn quiet(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
-/// Lets Windows close the engine when MyAI ends, even after a crash.
+/// Closes the engine when MyAI ends, even after a crash.
 fn end_with_us(child: &Child) {
     #[cfg(windows)]
     {
@@ -649,8 +649,12 @@ fn end_with_us(child: &Child) {
         });
         unsafe { AssignProcessToJobObject(*GROUP as _, child.as_raw_handle() as _) };
     }
+    // A small script waits for MyAI to end.
     #[cfg(not(windows))]
-    let _ = child;
+    let _ = Command::new("/bin/sh")
+        .args(["-c", "while kill -0 $1 && kill -0 $2; do sleep 2; done 2>/dev/null; kill $2 2>/dev/null", "sh"])
+        .args([std::process::id().to_string(), child.id().to_string()])
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
 }
 
 /// Opens an address or folder in the usual program.
@@ -702,8 +706,10 @@ fn find(folder: &Path, given: Option<&Path>, name: &str) -> Option<PathBuf> {
         return if g.is_file() { Some(g.into()) } else { search(g, 2, name) };
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
+    // Mac apps do not see what Homebrew installed.
+    let brew = ["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from).into_iter().filter(|_| cfg!(target_os = "macos"));
     search(&folder.join("engine"), 3, name)
-        .or_else(|| std::env::split_paths(&path).map(|d| d.join(name)).find(|f| f.is_file()))
+        .or_else(|| std::env::split_paths(&path).chain(brew).map(|d| d.join(name)).find(|f| f.is_file()))
 }
 
 /// One file of a release.

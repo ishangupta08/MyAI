@@ -1,8 +1,8 @@
 //! Updates of MyAI.
 //!
 //! Asks GitHub for the newest release, unless switched off. After a yes it downloads the installer, checks it,
-//! and
-//! closes. The installer then opens MyAI again. Only the installed Windows program can do this.
+//! and closes. The installer then opens MyAI again. Only the installed Windows program can do this; on a Mac
+//! MyAI opens the download page.
 
 use crate::http::Res;
 use crate::{run, settings};
@@ -17,7 +17,7 @@ const FILES: &str = "https://github.com/ishangupta08/MyAI/releases/download/";
 /// The page for people.
 const PAGE: &str = "https://github.com/ishangupta08/MyAI/releases/latest";
 /// The name of the installer in a release.
-const INSTALLER: &str = "MyAI-Setup.exe";
+const INSTALLER: &str = if cfg!(target_os = "macos") { "MyAI-Mac.dmg" } else { "MyAI-Setup.exe" };
 /// Far more than an installer needs.
 const MOST: u64 = 200 << 20;
 

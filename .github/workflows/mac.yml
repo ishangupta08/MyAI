@@ -1,0 +1,39 @@
+# Builds and tests MyAI on a real Mac. Start it by hand under Actions; the disk image is kept with the run.
+name: Mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [mac]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Keep compiled libraries for next time
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: mac-${{ hashFiles('Cargo.lock') }}
+      - run: cargo test --lib
+      - run: bash package/build-mac.sh
+      - name: Keep the disk image
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyAI-Mac
+          path: dist/MyAI-Mac.dmg
+      - name: Try the app
+        run: bash package/test-mac.sh
+      - name: Keep pictures and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test
+          path: |
+            target/mac/test/*.png
+            target/mac/test/*.txt
+            target/mac/test/*.json

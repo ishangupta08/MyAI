@@ -1,15 +1,14 @@
 //! MyAI in a window of its own.
 //!
 //! It shows the same page as the browser, from the same server. Closing it closes the models. Starting MyAI
-//! again
-//! shows the open window.
+//! again shows the open window. For Windows and Macs.
 //!
 //! The user's data is apart from the program, so updates never touch it: see home.rs.
 
 // No terminal beside the window.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod window {
     use myai::app::{self, App, Opened};
     use myai::catalogue::Catalogue;
@@ -21,9 +20,12 @@ mod window {
     use tao::dpi::LogicalSize;
     use tao::event::{Event, WindowEvent};
     use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
-    use tao::platform::windows::IconExtWindows;
-    use tao::window::{Icon, WindowBuilder};
-    use wry::{MemoryUsageLevel, NewWindowResponse, PermissionKind, PermissionResponse, WebContext, WebViewBuilder, WebViewExtWindows};
+    use tao::window::WindowBuilder;
+    #[cfg(windows)]
+    use tao::{platform::windows::IconExtWindows, window::Icon};
+    use wry::{NewWindowResponse, PermissionKind, PermissionResponse, WebContext, WebViewBuilder};
+    #[cfg(windows)]
+    use wry::{MemoryUsageLevel, WebViewExtWindows};
 
     /// What other threads tell the window.
     enum News {
@@ -31,6 +33,9 @@ mod window {
         Failed(String),
         Front,
         Close,
+        /// The user wants to quit.
+        #[cfg_attr(windows, allow(dead_code))]
+        Leave,
         /// Close, then run this installer.
         Renew(PathBuf),
     }
@@ -46,7 +51,14 @@ p{max-width:560px;padding:24px;text-align:center;white-space:pre-line}</style><p
         myai::home::find(program.parent().ok_or("the program has no folder")?)
     }
 
+    /// A file that comes with the program. In a Mac app these are in Resources.
+    fn part(name: &str) -> Res<PathBuf> {
+        let program = std::env::current_exe()?;
+        Ok(if cfg!(windows) { program.with_file_name(name) } else { program.with_file_name("../Resources").join(name) })
+    }
+
     /// Looks at the computer. Without NVIDIA the terminal program does it, so no black windows appear.
+    #[cfg(windows)]
     fn look(home: &Path) -> hw::Profile {
         let (saved, helper) = (home.join("computer.json"), std::env::current_exe().map(|x| x.with_file_name("myai-terminal.exe")));
         let ask = || {
@@ -57,10 +69,16 @@ p{max-width:560px;padding:24px;text-align:center;white-space:pre-line}</style><p
         hw::quick().or_else(ask).unwrap_or_else(hw::probe)
     }
 
+    /// Looks at the computer.
+    #[cfg(not(windows))]
+    fn look(_: &Path) -> hw::Profile {
+        hw::probe()
+    }
+
     /// Starts the server. None if MyAI is already running.
     fn start(home: &Path, news: EventLoopProxy<News>) -> Res<Option<Opened>> {
         // The list of models comes with the program.
-        let beside = std::env::current_exe()?.with_file_name("catalogue.json");
+        let beside = part("catalogue.json")?;
         let list = if beside.is_file() { beside } else { home.join("catalogue.json") };
         let bytes = std::fs::read(&list).map_err(|_| "The list of models is missing. Install MyAI again.")?;
         let catalogue: Catalogue = serde_json::from_slice(&bytes).map_err(|_| "The list of models is damaged. Install MyAI again.")?;
@@ -92,13 +110,46 @@ p{max-width:560px;padding:24px;text-align:center;white-space:pre-line}</style><p
     }
 
     /// For problems before there is a window.
+    #[cfg(windows)]
     fn complain(text: &str) {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
         let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
         unsafe { MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide("MyAI").as_ptr(), MB_ICONERROR) };
     }
 
+    /// For problems before there is a window.
+    #[cfg(not(windows))]
+    fn complain(text: &str) {
+        let _ = std::process::Command::new("osascript")
+            .args(["-e", "on run a", "-e", "display alert \"MyAI\" message (item 1 of a) as critical", "-e", "end run", text])
+            .output();
+    }
+
+    /// The menu at the top of the screen. On a Mac, copy and paste only work with it.
+    #[cfg(target_os = "macos")]
+    fn menu(news: EventLoopProxy<News>) -> Res<muda::Menu> {
+        use muda::{Menu, MenuEvent, MenuItem, PredefinedMenuItem as Usual, Submenu};
+        // Our own Quit, so the models close first.
+        let quit = MenuItem::with_id("quit", "Quit MyAI", true, Some("Cmd+Q".parse()?));
+        let line = Usual::separator();
+        let all = Menu::with_items(&[
+            &Submenu::with_items("MyAI", true, &[&Usual::about(None, None), &line, &Usual::hide(None), &Usual::hide_others(None), &Usual::show_all(None), &line, &quit])?,
+            &Submenu::with_items("Edit", true, &[
+                &Usual::undo(None), &Usual::redo(None), &line, &Usual::cut(None), &Usual::copy(None), &Usual::paste(None), &Usual::select_all(None),
+            ])?,
+            &Submenu::with_items("Window", true, &[&Usual::minimize(None), &Usual::maximize(None), &Usual::fullscreen(None)])?,
+        ])?;
+        all.init_for_nsapp();
+        MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| {
+            if e.id() == "quit" {
+                let _ = news.send_event(News::Leave);
+            }
+        })));
+        Ok(all)
+    }
+
     /// The installer uses this name to ask MyAI to close.
+    #[cfg(windows)]
     fn announce() {
         let name: Vec<u16> = "MyAI-is-running\0".encode_utf16().collect();
         unsafe { windows_sys::Win32::System::Threading::CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
@@ -112,15 +163,19 @@ p{max-width:560px;padding:24px;text-align:center;white-space:pre-line}</style><p
 
     /// Opens the window. Stays until it is closed.
     fn show() -> Res<()> {
+        #[cfg(windows)]
         announce();
         let home = home()?;
         let events = EventLoopBuilder::<News>::with_user_event().build();
+        #[cfg(target_os = "macos")]
+        let menu = menu(events.create_proxy())?;
         let window = WindowBuilder::new()
             .with_title("MyAI")
             .with_inner_size(LogicalSize::new(1240.0, 820.0))
-            .with_min_inner_size(LogicalSize::new(720.0, 520.0))
-            .with_window_icon(Icon::from_resource(1, None).ok())
-            .build(&events)?;
+            .with_min_inner_size(LogicalSize::new(720.0, 520.0));
+        #[cfg(windows)]
+        let window = window.with_window_icon(Icon::from_resource(1, None).ok());
+        let window = window.build(&events)?;
         let (inside, news) = (events.create_proxy(), events.create_proxy());
         // Here the page remembers its theme and chat.
         let mut context = WebContext::new(Some(home.join("window")));
@@ -149,16 +204,19 @@ p{max-width:560px;padding:24px;text-align:center;white-space:pre-line}</style><p
                 }
             })
             .build(&window)
-            .map_err(|e| format!("MyAI needs the WebView2 Runtime from Microsoft to show its window.\nGet it at https://go.microsoft.com/fwlink/p/?LinkId=2124703 and start MyAI again.\n\n({e})"))?;
+            .map_err(|e| if cfg!(not(windows)) { format!("MyAI could not open its window: {e}") } else { format!("MyAI needs the WebView2 Runtime from Microsoft to show its window.\nGet it at https://go.microsoft.com/fwlink/p/?LinkId=2124703 and start MyAI again.\n\n({e})") })?;
         update::tidy(&home);
         begin(home, news);
         let mut installer: Option<PathBuf> = None;
+        #[cfg(windows)]
         let mut small = false;
         let (mut opened, mut asked): (Option<Opened>, Option<Instant>) = (None, None);
         events.run(move |event, _, flow| {
             *flow = ControlFlow::Wait;
             // The page's files stay while the window is open.
             let _ = &context;
+            #[cfg(target_os = "macos")]
+            let _ = &menu;
             let leave = match event {
                 Event::UserEvent(News::Ready(url, app)) => {
                     let _ = view.load_url(&url);
@@ -180,6 +238,7 @@ p{max-width:560px;padding:24px;text-align:center;white-space:pre-line}</style><p
                     true
                 }
                 // Minimised: free memory. Answers and downloads go on.
+                #[cfg(windows)]
                 Event::WindowEvent { event: WindowEvent::Resized(_), .. } => {
                     if small != window.is_minimized() {
                         small = !small;
@@ -188,7 +247,21 @@ p{max-width:560px;padding:24px;text-align:center;white-space:pre-line}</style><p
                     }
                     false
                 }
-                Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
+                // Clicked in the Dock.
+                #[cfg(target_os = "macos")]
+                Event::Reopen { .. } => {
+                    window.set_minimized(false);
+                    window.set_focus();
+                    false
+                }
+                // The Mac ends the app, such as when it shuts down.
+                Event::LoopDestroyed => {
+                    if let Some(x) = opened.take() {
+                        x.close();
+                    }
+                    false
+                }
+                Event::UserEvent(News::Leave) | Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
                     // A download is running: ask first. A second click closes.
                     let ask = opened.as_ref().is_some_and(Opened::busy) && asked.is_none_or(|t| t.elapsed() > Duration::from_secs(10));
                     if ask {
@@ -220,12 +293,12 @@ p{max-width:560px;padding:24px;text-align:center;white-space:pre-line}</style><p
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn main() {
     window::main();
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn main() {
-    eprintln!("The window is made for Windows. Here, `myai app` opens MyAI in the browser.");
+    eprintln!("The window is made for Windows and Macs. Here, `myai app` opens MyAI in the browser.");
 }

@@ -1,7 +1,7 @@
 //! The data folder: chats, settings, skills, the engine and models.
 //!
-//! Usually %LOCALAPPDATA%\MyAI. The installer can choose another one. A text file beside the program remembers
-//! it.
+//! Usually %LOCALAPPDATA%\MyAI, or Library/Application Support/MyAI on a Mac. The Windows installer can choose
+//! another one. A text file beside the program remembers it.
 
 use crate::http::Res;
 use crate::{hw, settings};
@@ -13,8 +13,12 @@ pub const NOTE: &str = "data-folder.txt";
 /// The mark for UTF-8 text on Windows.
 const MARK: &str = "\u{feff}";
 
-/// %LOCALAPPDATA%\MyAI.
+/// %LOCALAPPDATA%\MyAI, or the same kind of place on other systems.
 fn usual() -> Res<PathBuf> {
+    if cfg!(not(windows)) {
+        let home = std::env::home_dir().ok_or("the system did not say where to keep files")?;
+        return Ok(home.join(if cfg!(target_os = "macos") { "Library/Application Support/MyAI" } else { ".local/share/MyAI" }));
+    }
     Ok(Path::new(&std::env::var_os("LOCALAPPDATA").ok_or("Windows did not say where to keep files")?).join("MyAI"))
 }
 

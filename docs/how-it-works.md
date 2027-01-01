@@ -156,7 +156,7 @@ from this computer, at http://127.0.0.1:8642. Chats are stored in the browser.
 | `src/together.rs` | Which models can be loaded at once, and which go well together |
 | `src/window.rs` | The program with its own window |
 | `src/lib.rs` | The parts both programs share |
-| `package/` | The installer: script, icon and `build.ps1` |
+| `package/` | The Windows installer (`build.ps1`) and the Mac app (`build-mac.sh`), with their icons |
 | `src/main.rs` | The commands, and a reading order for the other files |
 | `src/app.rs` | Answers the browser page: chat, downloads, settings |
 | `src/app.html` | The browser page itself |
